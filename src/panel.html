@@ -923,7 +923,7 @@
           '<div class="stat-tile"><div class="stat-lbl">' + L.statsTotal + '</div><div class="stat-val tnum">' + fmtUsd(u.total) + '</div></div>' +
         '</div>' +
         (u.limit != null
-          ? '<div class="stat-kv"><span>' + L.statsKeyLimit + ' / ' + L.statsKeyRemain + '</span><span class="tnum semibold">' + fmtUsd(u.limitRemaining) + ' / ' + fmtUsd(u.limit) + '</span></div>'
+          ? '<div class="stat-kv"><span>' + L.statsKeyRemain + ' / ' + L.statsKeyLimit + '</span><span class="tnum semibold">' + fmtUsd(u.limitRemaining) + ' / ' + fmtUsd(u.limit) + '</span></div>'
           : '');
 
       var hasMgmt = !!(q && q.hasMgmtKey);

@@ -36,7 +36,7 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
   const origFetch = globalThis.fetch
   const origKey = process.env.OPENROUTER_API_KEY
   let fetchCalls = 0
-  let mode: 'ok' | '403' | '429' = 'ok'
+  let mode: 'ok' | '403' | '429' | 'credits403' = 'ok'
   process.env.OPENROUTER_API_KEY = 'sk-or-v1-test-regular'
 
   globalThis.fetch = (async (url: string | URL) => {
@@ -63,6 +63,9 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
       return new Response('Too Many Requests', { status: 429, headers: { 'retry-after': '45' } })
     }
     if (u.endsWith('/api/v1/credits')) {
+      if (mode === 'credits403') {
+        return new Response('Forbidden', { status: 403 })
+      }
       return new Response(JSON.stringify({ data: { total_credits: 30, total_usage: 12.25 } }), {
         status: 200,
         headers: { 'content-type': 'application/json' }
@@ -126,6 +129,15 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
     const an403 = await worker.request('quota.getAnalytics', { force: true })
     assert.equal(an403.ok, false)
     assert.equal(an403.status, 'forbidden')
+
+    // Graceful fallback when credits endpoint fails (403) but activity succeeds.
+    mode = 'credits403'
+    const anPartial = await worker.request('quota.getAnalytics', { force: true })
+    assert.equal(anPartial.ok, true)
+    assert.equal(anPartial.status, 'ok')
+    assert.equal(anPartial.data?.balance, null)
+    assert.equal(anPartial.data?.spend30d, 3.75)
+    assert.equal(anPartial.data?.totalRequests, 65)
 
     // 429 handling with Retry-After.
     mode = '429'

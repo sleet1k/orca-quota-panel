@@ -16,19 +16,19 @@
   "screenshots": [
     {
       "path": "assets/preview-en.png",
-      "alt": "OpenRouter Quota panel in English showing remaining requests, mode thresholds and per-mode settings",
+      "alt": "OpenRouter Quota panel in English showing remaining requests, usage statistics, and skill targets",
       "caption": "English",
       "theme": "dark"
     },
     {
       "path": "assets/preview-ru.png",
-      "alt": "OpenRouter Quota panel in Russian showing remaining requests, mode thresholds and per-mode settings",
+      "alt": "OpenRouter Quota panel in Russian showing remaining requests, usage statistics, and skill targets",
       "caption": "Русский",
       "theme": "dark"
     },
     {
       "path": "assets/preview-zh.png",
-      "alt": "OpenRouter Quota panel in Chinese showing remaining requests, mode thresholds and per-mode settings",
+      "alt": "OpenRouter Quota panel in Chinese showing remaining requests, usage statistics, and skill targets",
       "caption": "简体中文",
       "theme": "dark"
     }

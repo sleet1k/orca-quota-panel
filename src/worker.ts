@@ -646,12 +646,6 @@ export default function activate(orca: OrcaWorkerApi): void {
         fetch('https://openrouter.ai/api/v1/activity', { headers })
       ])
 
-      if (creditsRes.status === 403 || activityRes.status === 403 || creditsRes.status === 401 || activityRes.status === 401) {
-        const code = creditsRes.status === 403 || activityRes.status === 403 ? 403 : 401
-        rec('warn', `analytics HTTP ${code}: management/provisioning key required`)
-        return { ok: false, status: 'forbidden', hasMgmtKey: true, data: null, error: `OpenRouter ${code}` }
-      }
-
       if (creditsRes.status === 429 || activityRes.status === 429) {
         const ra = creditsRes.headers?.get?.('retry-after') || activityRes.headers?.get?.('retry-after') || null
         const waitMs = parseRetryAfterMs(ra, analyticsBackoffCount)
@@ -669,13 +663,23 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       }
 
-      if (!creditsRes.ok || !activityRes.ok) {
-        const code = !creditsRes.ok ? creditsRes.status : activityRes.status
-        rec('error', `analytics HTTP ${code}`)
-        return { ok: false, status: 'error', hasMgmtKey: true, data: analyticsCache ? analyticsCache.data : null, error: `OpenRouter ${code}` }
+      if (activityRes.status === 403 || activityRes.status === 401) {
+        rec('warn', `analytics HTTP ${activityRes.status}: management/provisioning key required`)
+        return { ok: false, status: 'forbidden', hasMgmtKey: true, data: null, error: `OpenRouter ${activityRes.status}` }
       }
 
-      const [creditsJson, activityJson] = await Promise.all([creditsRes.json(), activityRes.json()])
+      if (!activityRes.ok) {
+        rec('error', `analytics activity HTTP ${activityRes.status}`)
+        return { ok: false, status: 'error', hasMgmtKey: true, data: analyticsCache ? analyticsCache.data : null, error: `OpenRouter ${activityRes.status}` }
+      }
+
+      const activityJson = await activityRes.json()
+      let creditsJson: any = null
+      if (creditsRes.ok) {
+        creditsJson = await creditsRes.json()
+      } else {
+        rec('warn', `analytics credits HTTP ${creditsRes.status}; returning activity without balance`)
+      }
       const data = aggregateAnalytics(creditsJson, activityJson, now)
       analyticsBackoffCount = 0
       analyticsBackoffUntil = 0
