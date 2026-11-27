@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "quota-panel",
   "name": "Quota Panel",
-  "version": "1.1.0",
-  "description": "Monitor your free OpenRouter daily limit (requests per day, daily reset shown in your local time) with Turbo / Balance / Eco modes, editable thresholds and per-mode hints. Interface in English, Russian and Chinese.",
+  "version": "1.2.0",
+  "description": "Monitor your free OpenRouter daily limit (requests per day, daily reset shown in your local time) and 30-day usage statistics with Turbo / Balance / Eco modes. Interface in English, Russian and Chinese.",
   "engines": {
     "orca": ">=1.4.246"
   },
@@ -11,7 +11,7 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "license": "MIT",
-  "repository": "https://gitea.local/sleet1k/orca-quota-panel",
+  "repository": "https://github.com/sleet1k/orca-quota-panel",
   "icon": "assets/icon.png",
   "screenshots": [
     {

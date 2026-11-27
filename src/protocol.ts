@@ -17,6 +17,56 @@ export interface ModeConfig {
 
 export type ModeConfigs = Record<ConfigMode, ModeConfig>
 
+export interface KeyUsageStats {
+  daily: number | null
+  weekly: number | null
+  monthly: number | null
+  total: number | null
+  limit: number | null
+  limitRemaining: number | null
+}
+
+export interface AnalyticsTopModel {
+  model: string
+  spend: number
+  requests: number
+  tokens: number
+}
+
+export interface AnalyticsDailyPoint {
+  date: string
+  spend: number
+  requests: number
+}
+
+export interface AnalyticsData {
+  balance: number | null
+  totalCredits: number | null
+  totalUsage: number | null
+  spend30d: number
+  totalRequests: number
+  totalTokens: number
+  topModels: AnalyticsTopModel[]
+  dailySeries: AnalyticsDailyPoint[]
+  fetchedAt: number
+}
+
+export interface SkillTargetStatus {
+  name: string
+  path: string
+  kind: 'bot' | 'opencode'
+  installed: boolean
+}
+
+export interface SkillStatus {
+  ok: boolean
+  path: string | null
+  botsTotal: number
+  botsInstalled: number
+  opencodeInstalled: boolean
+  targets: SkillTargetStatus[]
+}
+
 declare module 'orca' {
   interface PluginRequests {
     /** Свежий статус лимита OpenRouter (rpd + credits + режим + пороги). */
@@ -37,8 +87,11 @@ declare module 'orca' {
         ecoBelow: number
         hasKey: boolean
         keyFromTxt: boolean
+        hasMgmtKey: boolean
+        keyUsage: KeyUsageStats
         modeConfigs: ModeConfigs
         lang: Lang | null // сохранённый язык вручную, иначе null (автоопределение)
+        version?: string
       }
     }
     /** Задать ручной режим (auto/turbo/balance/eco). */
@@ -86,15 +139,41 @@ declare module 'orca' {
     }
     /** Установить скилл из бандла (сохраняя user config/key/mode). */
     'quota.installSkill': {
-      output: { ok: boolean; path?: string; error?: string }
+      output: { ok: boolean; path?: string; count?: number; error?: string }
     }
     /** Удалить установленный скилл + автоматизацию. */
     'quota.uninstallSkill': {
       output: { ok: boolean; error?: string }
     }
-    /** Путь установленного скилла (или null). */
+    /** Путь установленного скилла (или null) + статус целей. */
     'quota.getInstalled': {
-      output: { ok: boolean; path: string | null }
+      output: SkillStatus
+    }
+    /** Статус установки скилла по целям (боты Orca + OpenCode). */
+    'quota.getSkillStatus': {
+      output: SkillStatus
+    }
+    /** Сохранить/очистить Management API ключ для 30-дневной аналитики. */
+    'quota.setManagementKey': {
+      input: { key: string }
+      output: { ok: boolean; hasMgmtKey: boolean; error?: string }
+    }
+    /** Очистить Management API ключ. */
+    'quota.clearManagementKey': {
+      output: { ok: boolean; hasMgmtKey: boolean }
+    }
+    /** Получить 30-дневную аналитику (credits + activity) с кэшем и 429 backoff. */
+    'quota.getAnalytics': {
+      input: { force?: boolean }
+      output: {
+        ok: boolean
+        status: 'ok' | 'no-key' | 'forbidden' | 'rate-limited' | 'error'
+        hasMgmtKey: boolean
+        cached?: boolean
+        retryAfterSec?: number
+        error?: string
+        data?: AnalyticsData | null
+      }
     }
     /** Последние логи плагина (ring buffer). */
     'quota.getLogs': {

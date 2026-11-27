@@ -1,6 +1,7 @@
 // Worker: опрос /api/v1/key OpenRouter. Ключ и пороги хранит сам (storage:own),
 // с фолбэком на env и key.txt скилла. Делает плагин самодостаточным.
 import type { OrcaWorkerApi } from 'orca/worker'
+import type { AnalyticsDailyPoint, AnalyticsData, AnalyticsTopModel, KeyUsageStats, SkillStatus, SkillTargetStatus } from './protocol'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -198,6 +199,154 @@ async function loadKey(orca: OrcaWorkerApi): Promise<{ key: string | null; fromT
   return { key: null, fromTxt: false }
 }
 
+async function loadMgmtKey(orca: OrcaWorkerApi): Promise<string | null> {
+  const env = process.env.OPENROUTER_MANAGEMENT_KEY
+  if (env && env.trim()) return env.trim()
+  try {
+    const enc = await orca.storage.get('orMgmtKeyEnc')
+    if (typeof enc === 'string' && enc) {
+      const dec = decryptKey(enc)
+      if (dec) return dec
+    }
+  } catch { /* ignore */ }
+  return null
+}
+
+const ANALYTICS_TTL_MS = 5 * 60 * 1000
+let analyticsCache: { data: AnalyticsData; fetchedAt: number } | null = null
+let analyticsBackoffUntil = 0
+let analyticsBackoffCount = 0
+
+function numOrNull(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+function parseRetryAfterMs(header: string | null, attempt: number): number {
+  if (header) {
+    const secs = Number(header)
+    if (Number.isFinite(secs) && secs > 0) return Math.min(300_000, Math.round(secs * 1000))
+    const ts = Date.parse(header)
+    if (Number.isFinite(ts) && ts > Date.now()) return Math.min(300_000, ts - Date.now())
+  }
+  return Math.min(300_000, 30_000 * Math.pow(2, Math.min(attempt, 4)))
+}
+
+function aggregateAnalytics(creditsJson: any, activityJson: any, now: number): AnalyticsData {
+  const cd = (creditsJson && creditsJson.data) || {}
+  const totalCredits = numOrNull(cd.total_credits)
+  const totalUsage = numOrNull(cd.total_usage)
+  const balance = totalCredits !== null && totalUsage !== null ? totalCredits - totalUsage : null
+
+  const rows: any[] = Array.isArray(activityJson && activityJson.data) ? activityJson.data : []
+  let spend30d = 0
+  let totalRequests = 0
+  let totalTokens = 0
+  const byModel = new Map<string, AnalyticsTopModel>()
+  const byDate = new Map<string, AnalyticsDailyPoint>()
+
+  for (const r of rows) {
+    if (!r || typeof r !== 'object') continue
+    const spend = typeof r.usage === 'number' && Number.isFinite(r.usage) ? r.usage : 0
+    const reqs = typeof r.requests === 'number' && Number.isFinite(r.requests) ? r.requests : 0
+    const pTok = typeof r.prompt_tokens === 'number' && Number.isFinite(r.prompt_tokens) ? r.prompt_tokens : 0
+    const cTok = typeof r.completion_tokens === 'number' && Number.isFinite(r.completion_tokens) ? r.completion_tokens : 0
+    const tokens = pTok + cTok
+
+    spend30d += spend
+    totalRequests += reqs
+    totalTokens += tokens
+
+    const slug = String(r.model || r.model_permaslug || 'unknown')
+    const prevM = byModel.get(slug) || { model: slug, spend: 0, requests: 0, tokens: 0 }
+    prevM.spend += spend
+    prevM.requests += reqs
+    prevM.tokens += tokens
+    byModel.set(slug, prevM)
+
+    const date = typeof r.date === 'string' ? r.date.slice(0, 10) : ''
+    if (date) {
+      const prevD = byDate.get(date) || { date, spend: 0, requests: 0 }
+      prevD.spend += spend
+      prevD.requests += reqs
+      byDate.set(date, prevD)
+    }
+  }
+
+  const topModels = Array.from(byModel.values())
+    .sort((a, b) => (b.spend - a.spend) || (b.requests - a.requests))
+    .slice(0, 5)
+  const dailySeries = Array.from(byDate.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-30)
+
+  return {
+    balance,
+    totalCredits,
+    totalUsage,
+    spend30d,
+    totalRequests,
+    totalTokens,
+    topModels,
+    dailySeries,
+    fetchedAt: now
+  }
+}
+
+function discoverSkillTargets(): SkillTargetStatus[] {
+  const targets: SkillTargetStatus[] = []
+  const botsDir = join(homedir(), '.orca', 'bots')
+  const seen = new Set<string>()
+  try {
+    for (const name of readdirSync(botsDir)) {
+      const bd = join(botsDir, name)
+      try {
+        if (statSync(bd).isDirectory()) {
+          const dest = join(bd, 'skills', 'quota-aware-planning')
+          seen.add(dest)
+          targets.push({
+            name,
+            path: dest,
+            kind: 'bot',
+            installed: existsSync(join(dest, 'SKILL.md'))
+          })
+        }
+      } catch { /* skip */ }
+    }
+  } catch { /* no bots dir */ }
+  if (!seen.has(SKILL_DIR)) {
+    targets.push({
+      name: 'bot',
+      path: SKILL_DIR,
+      kind: 'bot',
+      installed: existsSync(join(SKILL_DIR, 'SKILL.md'))
+    })
+  }
+  targets.push({
+    name: 'OpenCode',
+    path: OC_SKILL_DIR,
+    kind: 'opencode',
+    installed: existsSync(join(OC_SKILL_DIR, 'SKILL.md'))
+  })
+  return targets
+}
+
+function buildSkillStatus(): SkillStatus {
+  const targets = discoverSkillTargets()
+  const bots = targets.filter((t) => t.kind === 'bot')
+  const botsTotal = bots.length
+  const botsInstalled = bots.filter((t) => t.installed).length
+  const opencodeInstalled = targets.some((t) => t.kind === 'opencode' && t.installed)
+  const anyInstalled = botsInstalled > 0 || opencodeInstalled
+  return {
+    ok: true,
+    path: anyInstalled ? SKILL_DIR : null,
+    botsTotal,
+    botsInstalled,
+    opencodeInstalled,
+    targets
+  }
+}
+
 function loadMode(): Mode {
   try {
     const m = readFileSync(MODE_FILE, 'utf-8').trim().toLowerCase()
@@ -365,17 +514,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         if (typeof enc === 'string' && enc) keyPlain = decryptKey(enc)
       } catch { /* ignore */ }
 
-      // Install into EVERY bot's skills dir (so all bots on opencode+openrouter get it).
-      const targets: string[] = []
-      const botsDir = join(homedir(), '.orca', 'bots')
-      try {
-        for (const name of readdirSync(botsDir)) {
-          const bd = join(botsDir, name)
-          try { if (statSync(bd).isDirectory()) targets.push(join(bd, 'skills', 'quota-aware-planning')) } catch { /* skip */ }
-        }
-      } catch { /* no bots dir */ }
-      if (!targets.includes(SKILL_DIR)) targets.push(SKILL_DIR) // always ensure the primary
-      targets.push(OC_SKILL_DIR) // OpenCode global mirror
+      // Install into EVERY Orca bot's skills dir + OpenCode global mirror.
+      const targets = discoverSkillTargets().map((t) => t.path)
 
       const installed: string[] = []
       for (const dest of targets) {
@@ -387,15 +527,17 @@ export default function activate(orca: OrcaWorkerApi): void {
             if (existsSync(fp)) keep[f] = readFileSync(fp, 'utf-8')
           }
           mkdirSync(dirname(dest), { recursive: true })
-          cpSync(src, dest, { recursive: true })
+          cpSync(src, dest, { recursive: true, force: true })
           for (const [f, content] of Object.entries(keep)) writeFileSync(join(dest, f), content, 'utf-8')
-          // Export the key so each bot's bash check.sh works.
+          // Export the regular key so each bot's bash check.sh works (never export management key).
           if (keyPlain) { try { writeFileSync(join(dest, 'key.txt'), keyPlain, 'utf-8') } catch { /* ignore */ } }
           installed.push(dest)
-        } catch { /* skip this target */ }
+        } catch (err) {
+          rec('warn', 'skill install skipped ' + dest + ': ' + String(err))
+        }
       }
       try { await orca.storage.set('skillInstalledPath', SKILL_DIR) } catch { /* ignore */ }
-      rec('info', 'skill installed -> ' + installed.length + ' targets')
+      rec('info', 'skill installed -> ' + installed.length + '/' + targets.length + ' targets')
       return { ok: true, path: SKILL_DIR, count: installed.length }
     } catch (e) {
       rec('error', 'installSkill failed: ' + String(e))
@@ -405,15 +547,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('quota.uninstallSkill', async () => {
     try {
-      const botsDir = join(homedir(), '.orca', 'bots')
-      const targets: string[] = [OC_SKILL_DIR]
-      try {
-        for (const name of readdirSync(botsDir)) {
-          const bd = join(botsDir, name)
-          try { if (statSync(bd).isDirectory()) targets.push(join(bd, 'skills', 'quota-aware-planning')) } catch { /* skip */ }
-        }
-      } catch { /* no bots dir */ }
-      if (!targets.includes(SKILL_DIR)) targets.push(SKILL_DIR)
+      const targets = discoverSkillTargets().map((t) => t.path)
       for (const t of targets) { try { rmSync(t, { recursive: true, force: true }) } catch { /* ignore */ } }
       try { await orca.storage.delete('skillInstalledPath') } catch { /* ignore */ }
       removeAutomation(orca)
@@ -427,10 +561,130 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('quota.getInstalled', async () => {
     try {
-      const v = await orca.storage.get('skillInstalledPath')
-      return { ok: true, path: typeof v === 'string' ? v : null }
+      return buildSkillStatus()
+    } catch {
+      return { ok: false, path: null, botsTotal: 0, botsInstalled: 0, opencodeInstalled: false, targets: [] }
+    }
+  })
+
+  orca.panels.handle('quota.getSkillStatus', async () => {
+    try {
+      return buildSkillStatus()
+    } catch {
+      return { ok: false, path: null, botsTotal: 0, botsInstalled: 0, opencodeInstalled: false, targets: [] }
+    }
+  })
+
+  orca.panels.handle('quota.setManagementKey', async ({ key }) => {
+    const k = String(key || '').trim()
+    try {
+      analyticsCache = null
+      analyticsBackoffUntil = 0
+      analyticsBackoffCount = 0
+      await orca.storage.delete('analyticsCache').catch(() => { /* ignore */ })
+      if (k) {
+        await orca.storage.set('orMgmtKeyEnc', encryptKey(k))
+        rec('info', 'OpenRouter management key saved (encrypted)')
+      } else {
+        await orca.storage.delete('orMgmtKeyEnc').catch(() => { /* ignore */ })
+        rec('warn', 'OpenRouter management key cleared')
+      }
+      return { ok: true, hasMgmtKey: !!k }
     } catch (e) {
-      return { ok: false, path: null }
+      rec('error', 'setManagementKey failed: ' + String(e))
+      return { ok: false, hasMgmtKey: false, error: String(e) }
+    }
+  })
+
+  orca.panels.handle('quota.clearManagementKey', async () => {
+    analyticsCache = null
+    analyticsBackoffUntil = 0
+    analyticsBackoffCount = 0
+    try { await orca.storage.delete('orMgmtKeyEnc') } catch { /* ignore */ }
+    try { await orca.storage.delete('analyticsCache') } catch { /* ignore */ }
+    rec('warn', 'OpenRouter management key cleared')
+    return { ok: true, hasMgmtKey: false }
+  })
+
+  orca.panels.handle('quota.getAnalytics', async (input) => {
+    const force = !!(input && input.force)
+    const mgmtKey = await loadMgmtKey(orca)
+    if (!mgmtKey) {
+      return { ok: false, status: 'no-key', hasMgmtKey: false, data: null }
+    }
+
+    const now = Date.now()
+    if (!analyticsCache) {
+      try {
+        const stored = await orca.storage.get('analyticsCache') as { data?: AnalyticsData; fetchedAt?: number } | undefined
+        if (stored && stored.data && typeof stored.fetchedAt === 'number') {
+          analyticsCache = { data: stored.data, fetchedAt: stored.fetchedAt }
+        }
+      } catch { /* ignore */ }
+    }
+
+    if (!force && analyticsCache && (now - analyticsCache.fetchedAt) < ANALYTICS_TTL_MS) {
+      return { ok: true, status: 'ok', hasMgmtKey: true, cached: true, data: analyticsCache.data }
+    }
+
+    if (now < analyticsBackoffUntil) {
+      const retryAfterSec = Math.max(1, Math.ceil((analyticsBackoffUntil - now) / 1000))
+      return {
+        ok: false,
+        status: 'rate-limited',
+        hasMgmtKey: true,
+        retryAfterSec,
+        data: analyticsCache ? analyticsCache.data : null,
+        error: `HTTP 429 (${retryAfterSec}s)`
+      }
+    }
+
+    try {
+      const headers = { Authorization: `Bearer ${mgmtKey}` }
+      const [creditsRes, activityRes] = await Promise.all([
+        fetch('https://openrouter.ai/api/v1/credits', { headers }),
+        fetch('https://openrouter.ai/api/v1/activity', { headers })
+      ])
+
+      if (creditsRes.status === 403 || activityRes.status === 403 || creditsRes.status === 401 || activityRes.status === 401) {
+        const code = creditsRes.status === 403 || activityRes.status === 403 ? 403 : 401
+        rec('warn', `analytics HTTP ${code}: management/provisioning key required`)
+        return { ok: false, status: 'forbidden', hasMgmtKey: true, data: null, error: `OpenRouter ${code}` }
+      }
+
+      if (creditsRes.status === 429 || activityRes.status === 429) {
+        const ra = creditsRes.headers?.get?.('retry-after') || activityRes.headers?.get?.('retry-after') || null
+        const waitMs = parseRetryAfterMs(ra, analyticsBackoffCount)
+        analyticsBackoffCount += 1
+        analyticsBackoffUntil = now + waitMs
+        const retryAfterSec = Math.max(1, Math.ceil(waitMs / 1000))
+        rec('warn', `analytics HTTP 429; backing off ${retryAfterSec}s`)
+        return {
+          ok: false,
+          status: 'rate-limited',
+          hasMgmtKey: true,
+          retryAfterSec,
+          data: analyticsCache ? analyticsCache.data : null,
+          error: `OpenRouter 429 (${retryAfterSec}s)`
+        }
+      }
+
+      if (!creditsRes.ok || !activityRes.ok) {
+        const code = !creditsRes.ok ? creditsRes.status : activityRes.status
+        rec('error', `analytics HTTP ${code}`)
+        return { ok: false, status: 'error', hasMgmtKey: true, data: analyticsCache ? analyticsCache.data : null, error: `OpenRouter ${code}` }
+      }
+
+      const [creditsJson, activityJson] = await Promise.all([creditsRes.json(), activityRes.json()])
+      const data = aggregateAnalytics(creditsJson, activityJson, now)
+      analyticsBackoffCount = 0
+      analyticsBackoffUntil = 0
+      analyticsCache = { data, fetchedAt: now }
+      orca.storage.set('analyticsCache', analyticsCache).catch(() => { /* ignore */ })
+      return { ok: true, status: 'ok', hasMgmtKey: true, cached: false, data }
+    } catch (e) {
+      rec('error', 'getAnalytics failed: ' + String(e))
+      return { ok: false, status: 'error', hasMgmtKey: true, data: analyticsCache ? analyticsCache.data : null, error: String(e) }
     }
   })
 
@@ -490,33 +744,44 @@ export default function activate(orca: OrcaWorkerApi): void {
     const modeConfigs = await loadModeConfigs(orca)
     const lang = await loadLang(orca)
     const { key, fromTxt } = await loadKey(orca)
-    const base = { resetAt: nextResetUtc(now), updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, modeConfigs, lang, version: PLUGIN_VERSION }
+    const hasMgmtKey = !!(await loadMgmtKey(orca))
+    const emptyUsage: KeyUsageStats = { daily: null, weekly: null, monthly: null, total: null, limit: null, limitRemaining: null }
+    const base = { resetAt: nextResetUtc(now), updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, lang, version: PLUGIN_VERSION }
     if (!key) {
       rec('warn', 'no OpenRouter key set')
-      return { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, ...base, effectiveMode: effective(0, manualMode, thresholds) }
+      return { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, ...base, effectiveMode: effective(0, manualMode, thresholds) }
     }
     try {
       const res = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${key}` } })
       if (!res.ok) {
-        return { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, ...base, effectiveMode: effective(0, manualMode, thresholds) }
+        return { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, ...base, effectiveMode: effective(0, manualMode, thresholds) }
       }
       const j = await res.json()
       const d = j.data || {}
       const f = d.free_model_daily_requests || {}
       const remaining = f.remaining ?? 0
+      const keyUsage: KeyUsageStats = {
+        daily: numOrNull(d.usage_daily),
+        weekly: numOrNull(d.usage_weekly),
+        monthly: numOrNull(d.usage_monthly),
+        total: numOrNull(d.usage),
+        limit: numOrNull(d.limit),
+        limitRemaining: numOrNull(d.limit_remaining)
+      }
       return {
         ok: true,
         used: f.used ?? 0,
         limit: f.limit ?? 0,
         remaining,
-        creditsRemaining: typeof d.limit_remaining === 'number' ? d.limit_remaining : null,
+        creditsRemaining: keyUsage.limitRemaining,
         isFreeTier: !!d.is_free_tier,
+        keyUsage,
         ...base,
         effectiveMode: effective(remaining, manualMode, thresholds)
       }
     } catch (e) {
       rec('error', 'quota.get failed: ' + String(e))
-      return { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, ...base, effectiveMode: effective(0, manualMode, thresholds) }
+      return { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, ...base, effectiveMode: effective(0, manualMode, thresholds) }
     }
   })
 }

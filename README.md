@@ -13,7 +13,14 @@ A right-sidebar panel for [Orca](https://orca.com) that keeps an eye on your fre
   remaining-quota progress bar, threshold ticks, and a live countdown to the 00:00 UTC reset
   (hover to see the reset time in **your local timezone**).
 - **Three modes + Auto** — **Turbo**, **Balance**, and **Eco**, plus **Auto** which picks a mode
-  from your remaining quota thresholds. The header also shows the current version badge (`v1.1.0`).
+  from your remaining quota thresholds. The header also shows the current version badge (`v1.2.0`).
+- **Statistics (Tier 1 + Tier 2)** — collapsible **Statistics** section with manual refresh:
+  - **Tier 1 (out of the box)** — Today / Week / Month / Total USD spend and key limit/remaining,
+    extracted from the existing `/api/v1/key` response with zero extra requests.
+  - **Tier 2 (optional Management Key)** — store a separate read-only OpenRouter Management Key
+    (encrypted at rest via AES-256-GCM, never exported to `key.txt`) to view account balance,
+    30-day spend, requests & tokens, Top-5 models breakdown, and a 30-day daily spend SVG sparkline
+    (5-minute cache + HTTP 429 backoff, graceful `403` hint if a regular key is pasted).
 - **Settings modal (mode thresholds)** — click the gear icon in the header to edit the Turbo (`>`),
   Eco (`<`), and Balance (`min – max`) boundaries. Adjacent bounds stay linked and validated
   (`min < max`), and save buttons activate only when there are unsaved changes.
@@ -25,8 +32,9 @@ A right-sidebar panel for [Orca](https://orca.com) that keeps an eye on your fre
   `perWorkerRpm`, `rpmCap`) plus `defaultEffort`, `timezone`, and `workWindowHours`, with instant
   styled tooltips. Saving creates or updates a `Quota review` Orca bot automation via the Orca CLI.
 - **Bundled `quota-aware-planning` skill** — one-click install to all Orca bots
-  (`~/.orca/bots/*/skills`) and the OpenCode global mirror (preserving existing config, key, and
-  mode files), with an `Installed` badge and one-click uninstall.
+  (`~/.orca/bots/*/skills/quota-aware-planning`) and the OpenCode global mirror
+  (`~/.config/opencode/skills/quota-aware-planning`, preserving existing config, key, and mode files),
+  with live per-target status (`Bots: X/Y`, `OpenCode`), `Installed` badge, sync, and one-click uninstall.
 - **Logs** — collapsible persistent log viewer with per-level coloring (`info` / `warn` / `error`),
   Copy and Clear buttons, and auto-scroll.
 - **Three languages** — English, Russian, and Chinese, auto-detected from your locale with a

@@ -12,7 +12,10 @@
 - **剩余请求数 (rpd)** — 显示当前 UTC 日的 `remaining / limit`，配有剩余额度进度条、阈值刻度线以及
   距每日 00:00 UTC 重置的实时倒计时（悬停可查看**本地时区**的重置时间）。
 - **三种模式 + 自动** — **极速**、**均衡** 和 **省流**，以及 **自动**（按剩余额度阈值选择模式）。
-  顶部还显示当前版本徽章（`v1.1.0`）。
+  顶部还显示当前版本徽章（`v1.2.0`）。
+- **统计 (Tier 1 + Tier 2)** — 可折叠的 **统计** 分区，支持手动刷新：
+  - **Tier 1（开箱即用）** — 直接复用 `/api/v1/key` 响应，显示今日 / 本周 / 本月 / 总计消费（USD）及密钥限额/剩余，无额外请求。
+  - **Tier 2（可选 Management Key）** — 安全保存独立的只读 OpenRouter Management Key（AES-256-GCM 静态加密，绝不导出到 `key.txt`），查看账户余额、30 天消费、请求数与 Token 数、热门 Top-5 模型横条以及 30 天每日消费 SVG 折线图（5 分钟缓存 + HTTP 429 退避，遇到 `403` 时给出清晰提示）。
 - **设置弹窗（模式阈值）** — 点击顶部齿轮图标即可编辑极速（`>`）、省流（`<`）与均衡（`最小 – 最大`）
   边界。相邻阈值保持联动且经过校验（`最小 < 最大`），保存按钮仅在存在未保存修改时启用。
 - **带 PIN 保护的 API 密钥** — 在可折叠的 **API 密钥** 分区中粘贴 OpenRouter 密钥（或使用 `key.txt`）。
@@ -21,8 +24,9 @@
 - **技能配置 (`config.json`)** — 紧凑的 2×2 数值表单（`cronMinutes`、`maxWorkers`、`perWorkerRpm`、
   `rpmCap`）以及 `defaultEffort`、`timezone` 和 `workWindowHours`，附带即时提示气泡。保存后会通过
   Orca CLI 创建或更新名为 `Quota review` 的机器人自动化任务。
-- **内置 `quota-aware-planning` 技能** — 一键安装到所有 Orca 机器人（`~/.orca/bots/*/skills`）及
-  OpenCode 全局镜像目录（保留已有配置、密钥与模式文件），显示 `已安装` 徽章并支持一键卸载。
+- **内置 `quota-aware-planning` 技能** — 一键安装到所有 Orca 机器人（`~/.orca/bots/*/skills/quota-aware-planning`）及
+  OpenCode 全局镜像目录（`~/.config/opencode/skills/quota-aware-planning`，保留已有配置、密钥与模式文件），
+  显示目标状态（`机器人: X/Y`、`OpenCode`）、`已安装` 徽章、一键同步及卸载。
 - **日志** — 可折叠的持久化日志视图，按级别着色（`info` / `warn` / `error`），提供复制、清除按钮
   及自动滚动。
 - **三种语言** — 支持英语、俄语和中文，按本地环境自动检测，并可在顶部下拉菜单一键切换（重启后保持）。

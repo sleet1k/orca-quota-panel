@@ -4,6 +4,21 @@ All notable changes to the OpenRouter Quota Panel are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-11-28
+
+### Added
+- **Statistics section** (collapsible, EN/RU/ZH) with manual refresh:
+  - **Tier 1** (out of the box): extracts `usage_daily`, `usage_weekly`, `usage_monthly`, `usage`, `limit`, and `limit_remaining` from the existing `GET /api/v1/key` response without extra API calls.
+  - **Tier 2** (optional Management Key): encrypted at-rest (`orMgmtKeyEnc`, AES-256-GCM, never exported to `key.txt`) with inline Save / Replace / Unlink UI, calling `/api/v1/credits` and `/api/v1/activity` with a 5-minute cache, HTTP 429 backoff, and graceful `403` guidance.
+  - Displays account balance, 30-day spend, total requests & tokens, Top-5 models horizontal bars, and a 30-day daily spend SVG sparkline.
+- **Skill target status**: `quota.getSkillStatus` (and `quota.getInstalled`) inspects `~/.orca/bots/*/skills/quota-aware-planning` and `~/.config/opencode/skills/quota-aware-planning`, showing `Bots: X/Y` and `OpenCode` chips with target tooltips and a `Sync all targets` button when any target is missing.
+- Unit tests in `src/worker.test.ts` covering Tier 1 extraction, Tier 2 aggregation, caching, `403`/`429` handling, and skill target status.
+
+### Changed
+- Bumped `orca-plugin.json` version to `1.2.0` and updated `repository` from `gitea.local` to `https://github.com/sleet1k/orca-quota-panel`.
+- Regenerated dark-theme screenshots (`assets/preview-{en,ru,zh}.png`) showing the new Statistics and Skill sections.
+- Updated `README.md`, `README.ru.md`, and `README.zh.md` for v1.2.0.
+
 ## [1.1.0] - 2026-11-27
 
 A large UX and capability release.
@@ -46,5 +61,6 @@ First public release.
 - Interface in English, Russian and Chinese.
 - Public documentation and screenshots; MIT license.
 
+[1.2.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.2.0
 [1.1.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.1.0
 [1.0.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.0.0

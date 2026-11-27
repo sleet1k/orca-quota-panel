@@ -265,6 +265,50 @@
     border: 1px solid var(--orca-border); border-radius: 10px; padding: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
   .modal-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
   .modal-head .icon-btn { margin-left: auto; }
+
+  /* statistics section */
+  .stat-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .stat-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .stat-tile {
+    background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07);
+    border-radius: 6px; padding: 6px 7px; min-width: 0;
+  }
+  .stat-lbl { font-size: 10.5px; color: var(--orca-muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat-val { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat-subhead {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin: 10px 0 6px; font-size: 11px; font-weight: 600; color: var(--orca-muted-foreground);
+  }
+  .stat-kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; margin-top: 6px; color: var(--orca-muted-foreground); }
+  .model-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+  .model-row { display: flex; flex-direction: column; gap: 3px; }
+  .model-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+  .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--orca-foreground); }
+  .model-meta { flex: 0 0 auto; color: var(--orca-muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .model-bar { height: 4px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .model-fill { height: 100%; border-radius: 999px; background: var(--turbo); }
+  .spark-wrap {
+    margin-top: 8px; padding: 6px 8px; border-radius: 6px;
+    background: rgba(255,255,255,.02); border: 1px solid rgba(255,255,255,.06);
+  }
+  .spark-head { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--orca-muted-foreground); margin-bottom: 4px; }
+  .spark-svg { width: 100%; height: 34px; display: block; overflow: visible; }
+  .mgmt-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--orca-border); }
+  .mgmt-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-size: 11.5px; }
+  .stat-hint { font-size: 11px; color: var(--orca-muted-foreground); line-height: 1.4; margin-top: 6px; }
+  .stat-hint.warn { color: var(--balance); }
+  .mini-btn {
+    font-size: 11px; padding: 3px 8px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--orca-border); background: var(--orca-secondary); color: var(--orca-secondary-foreground);
+  }
+  .mini-btn:hover { background: var(--orca-accent); }
+  .mini-btn.danger { color: var(--orca-destructive, #e06c6c); }
+  .skill-targets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; font-size: 11px; }
+  .target-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+    border: 1px solid var(--orca-border); background: rgba(255,255,255,.02); color: var(--orca-muted-foreground);
+  }
+  .target-chip.ok { border-color: color-mix(in srgb, var(--ok) 40%, transparent); color: var(--ok); }
 </style>
 </head>
 <body>
@@ -380,7 +424,37 @@
         tipBehAuto: 'Switches Turbo/Balance/Eco automatically by the current thresholds.',
         tipParams: 'Config: effort {e} · {w} wk · subagents {s}',
         noKeyErr: 'OpenRouter key not set (paste it in the plugin)',
-        bridgeErr: 'orca bridge unavailable (window.orca did not appear)'
+        bridgeErr: 'orca bridge unavailable (window.orca did not appear)',
+        statsTitle: 'Statistics',
+        statsRefresh: 'Refresh statistics',
+        statsTier1: 'Key spend (USD)',
+        statsToday: 'Today',
+        statsWeek: 'Week',
+        statsMonth: 'Month',
+        statsTotal: 'Total',
+        statsKeyLimit: 'Key limit',
+        statsKeyRemain: 'Key remaining',
+        statsTier2: '30-day analytics',
+        mgmtKeyTitle: 'Management key',
+        mgmtKeySet: '● Set',
+        mgmtKeyUnset: '● Not set',
+        mgmtKeyPlaceholder: 'Management / Provisioning key…',
+        mgmtKeySave: 'Save',
+        mgmtKeyReplace: 'Replace',
+        mgmtKeyClear: 'Unlink',
+        mgmtKeyHint: 'Per-model 30-day analytics requires a read-only Management Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/keys).',
+        mgmtKeyForbidden: 'OpenRouter returned 403. A regular inference key cannot read /activity or /credits — paste a Management Key from OpenRouter Settings → Management Keys.',
+        mgmtRateLimit: 'Rate limited (HTTP 429). Retry in {s}s.',
+        statsBalance: 'Balance',
+        statsSpend30d: '30d spend',
+        statsRequests: 'Requests',
+        statsTokens: 'Tokens',
+        statsTopModels: 'Top models (30d)',
+        statsDailyTrend: '30-day daily spend',
+        statsNoActivity: 'No activity recorded in the last 30 days.',
+        skillBots: 'Bots: {i}/{t}',
+        skillOpenCode: 'OpenCode',
+        reinstallAll: 'Sync all targets'
       },
       ru: {
         loading: 'Загрузка…',
@@ -469,7 +543,37 @@
         tipBehAuto: 'Сам переключает Турбо/Баланс/Эко по текущим порогам.',
         tipParams: 'Конфиг: effort {e} · {w} ворк. · субагенты {s}',
         noKeyErr: 'Ключ OpenRouter не задан (вставьте в плагине)',
-        bridgeErr: 'orca bridge недоступен (window.orca не появился)'
+        bridgeErr: 'orca bridge недоступен (window.orca не появился)',
+        statsTitle: 'Статистика',
+        statsRefresh: 'Обновить статистику',
+        statsTier1: 'Расход ключа (USD)',
+        statsToday: 'Сегодня',
+        statsWeek: 'Неделя',
+        statsMonth: 'Месяц',
+        statsTotal: 'Всего',
+        statsKeyLimit: 'Лимит ключа',
+        statsKeyRemain: 'Остаток ключа',
+        statsTier2: 'Аналитика за 30 дней',
+        mgmtKeyTitle: 'Ключ управления',
+        mgmtKeySet: '● Задан',
+        mgmtKeyUnset: '● Не задан',
+        mgmtKeyPlaceholder: 'Management / Provisioning ключ…',
+        mgmtKeySave: 'Сохранить',
+        mgmtKeyReplace: 'Заменить',
+        mgmtKeyClear: 'Отвязать',
+        mgmtKeyHint: 'Для аналитики по моделям за 30 дней нужен read-only Management Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/keys).',
+        mgmtKeyForbidden: 'OpenRouter вернул 403. Обычный ключ не имеет доступа к /activity и /credits — нужен Management Key из OpenRouter Settings → Management Keys.',
+        mgmtRateLimit: 'Лимит запросов (HTTP 429). Повтор через {s}с.',
+        statsBalance: 'Баланс',
+        statsSpend30d: 'За 30 дней',
+        statsRequests: 'Запросы',
+        statsTokens: 'Токены',
+        statsTopModels: 'Топ моделей (30д)',
+        statsDailyTrend: 'Расход по дням (30д)',
+        statsNoActivity: 'За последние 30 дней активности нет.',
+        skillBots: 'Боты: {i}/{t}',
+        skillOpenCode: 'OpenCode',
+        reinstallAll: 'Установить на все'
       },
       zh: {
         loading: '加载中…',
@@ -558,7 +662,37 @@
         tipBehAuto: '按当前阈值自动切换极速/均衡/省流。',
         tipParams: '配置：effort {e} · {w} 工作器 · 子代理 {s}',
         noKeyErr: '未设置 OpenRouter 密钥（请在插件中粘贴）',
-        bridgeErr: 'orca 桥接不可用（window.orca 未出现）'
+        bridgeErr: 'orca 桥接不可用（window.orca 未出现）',
+        statsTitle: '统计',
+        statsRefresh: '刷新统计',
+        statsTier1: '密钥消费 (USD)',
+        statsToday: '今日',
+        statsWeek: '本周',
+        statsMonth: '本月',
+        statsTotal: '总计',
+        statsKeyLimit: '密钥限额',
+        statsKeyRemain: '密钥剩余',
+        statsTier2: '30 天分析',
+        mgmtKeyTitle: '管理密钥',
+        mgmtKeySet: '● 已设置',
+        mgmtKeyUnset: '● 未设置',
+        mgmtKeyPlaceholder: 'Management / Provisioning 密钥…',
+        mgmtKeySave: '保存',
+        mgmtKeyReplace: '更换',
+        mgmtKeyClear: '解绑',
+        mgmtKeyHint: '按模型查看 30 天分析需要在 OpenRouter Settings → Management Keys (openrouter.ai/settings/keys) 创建只读 Management Key。',
+        mgmtKeyForbidden: 'OpenRouter 返回 403。普通推理密钥无法读取 /activity 或 /credits，请使用 OpenRouter Settings → Management Keys 中的管理密钥。',
+        mgmtRateLimit: '请求受限 (HTTP 429)，{s} 秒后重试。',
+        statsBalance: '余额',
+        statsSpend30d: '30 天消费',
+        statsRequests: '请求数',
+        statsTokens: 'Token 数',
+        statsTopModels: '热门模型 (30天)',
+        statsDailyTrend: '30 天每日消费',
+        statsNoActivity: '最近 30 天暂无活动记录。',
+        skillBots: '机器人: {i}/{t}',
+        skillOpenCode: 'OpenCode',
+        reinstallAll: '同步到全部'
       }
     };
 
@@ -583,8 +717,12 @@
     let accOpen = false;
     let settingsOpen = false;
     let openCfg = null;
-    let sectOpen = { key: false, cfg: false, install: false, logs: false };
+    let sectOpen = { stats: false, key: false, cfg: false, install: false, logs: false };
     let keyDraft = '';
+    let mgmtDraft = '';
+    let mgmtEditing = false;
+    let analyticsState = null;
+    let analyticsLoading = false;
     let revealedKey = '';
     let revealTimer = null;
     let pinSetup = false;   // showing the "set PIN" form
@@ -673,9 +811,14 @@
             try { state._skillCfg = JSON.parse(sc.config) || {}; } catch (e) { state._skillCfg = {}; }
           }
         } catch (e) { /* ignore */ }
-        try { var gi = await req('quota.getInstalled'); if (gi && gi.ok) state._installedPath = gi.path; } catch (e) { /* ignore */ }
+        try { var gi = await req('quota.getInstalled'); if (gi && gi.ok) { state._installedPath = gi.path; state._skillStatus = gi; } } catch (e) { /* ignore */ }
         try { var hp = await req('quota.hasPin'); if (hp && hp.ok) hasPin = hp.hasPin; } catch (e) { /* ignore */ }
         try { var lg = await req('quota.getLogs'); if (lg && lg.ok) state._logs = lg.lines || []; } catch (e) { /* ignore */ }
+        if (state && state.hasMgmtKey) {
+          try { analyticsState = await req('quota.getAnalytics', { force: !!spin }); } catch (e) { /* ignore */ }
+        } else {
+          analyticsState = { ok: false, status: 'no-key', hasMgmtKey: false, data: null };
+        }
         // Язык: ручной выбор из storage, иначе автоопределение по локали.
         if (!langTouched) {
           const stored = state && state.lang;
@@ -728,6 +871,175 @@
           '<div class="fld"><label data-tip="' + esc(L.cfEffortHint) + '">' + L.cfEffort + '</label><select id="cfgEffort">' + opts + '</select></div>' +
           '<div class="fld"><label data-tip="' + esc(L.cfTzHint) + '">' + L.cfTz + '</label><input id="cfgTz" value="' + (c.timezone || '') + '" placeholder="' + L.cfTzLocal + '"></div>' +
           '<div class="fld wide"><label data-tip="' + esc(L.cfWinHint) + '">' + L.cfWin + '</label><input id="cfgWin" type="number" min="1" step="0.5" value="' + (c.workWindowHours != null ? c.workWindowHours : '') + '" placeholder="' + L.cfWinIdle + '"></div>' +
+        '</div>';
+    }
+
+    function fmtUsd(v) {
+      if (typeof v !== 'number' || !isFinite(v)) return '—';
+      if (v > 0 && v < 0.01) return '$' + v.toFixed(4);
+      return '$' + v.toFixed(2);
+    }
+
+    function fmtCompact(v) {
+      if (typeof v !== 'number' || !isFinite(v)) return '—';
+      if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+      if (v >= 1000) return (v / 1000).toFixed(1) + 'k';
+      return String(Math.round(v));
+    }
+
+    function renderSparkline(series) {
+      if (!series || !series.length) return '';
+      var w = 320, h = 34, pad = 2;
+      var maxSpend = 0;
+      for (var i = 0; i < series.length; i++) {
+        if (series[i].spend > maxSpend) maxSpend = series[i].spend;
+      }
+      var denom = maxSpend > 0 ? maxSpend : 1;
+      var pts = series.map(function (pt, idx) {
+        var x = series.length === 1 ? w / 2 : (idx / (series.length - 1)) * w;
+        var y = (h - pad) - (pt.spend / denom) * (h - pad * 2);
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      });
+      var areaPts = '0,' + (h - pad) + ' ' + pts.join(' ') + ' ' + w + ',' + (h - pad);
+      var last = series[series.length - 1];
+      return '' +
+        '<div class="spark-wrap">' +
+          '<div class="spark-head"><span>' + L.statsDailyTrend + '</span><span class="tnum">' + esc(last.date) + ': ' + fmtUsd(last.spend) + '</span></div>' +
+          '<svg class="spark-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
+            '<polygon points="' + areaPts + '" fill="rgba(16,185,129,0.16)"></polygon>' +
+            '<polyline points="' + pts.join(' ') + '" fill="none" stroke="var(--turbo)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></polyline>' +
+          '</svg>' +
+        '</div>';
+    }
+
+    function renderStatsSection(q) {
+      var u = (q && q.keyUsage) || {};
+      var tier1 = '' +
+        '<div class="stat-subhead" style="margin-top:0"><span>' + L.statsTier1 + '</span></div>' +
+        '<div class="stat-grid4">' +
+          '<div class="stat-tile"><div class="stat-lbl">' + L.statsToday + '</div><div class="stat-val tnum">' + fmtUsd(u.daily) + '</div></div>' +
+          '<div class="stat-tile"><div class="stat-lbl">' + L.statsWeek + '</div><div class="stat-val tnum">' + fmtUsd(u.weekly) + '</div></div>' +
+          '<div class="stat-tile"><div class="stat-lbl">' + L.statsMonth + '</div><div class="stat-val tnum">' + fmtUsd(u.monthly) + '</div></div>' +
+          '<div class="stat-tile"><div class="stat-lbl">' + L.statsTotal + '</div><div class="stat-val tnum">' + fmtUsd(u.total) + '</div></div>' +
+        '</div>' +
+        (u.limit != null
+          ? '<div class="stat-kv"><span>' + L.statsKeyLimit + ' / ' + L.statsKeyRemain + '</span><span class="tnum semibold">' + fmtUsd(u.limitRemaining) + ' / ' + fmtUsd(u.limit) + '</span></div>'
+          : '');
+
+      var hasMgmt = !!(q && q.hasMgmtKey);
+      var an = analyticsState;
+      var tier2Body = '';
+
+      if (!hasMgmt || mgmtEditing) {
+        tier2Body = '' +
+          '<div class="key-input-wrap" style="margin-top:4px">' +
+            '<input id="mgmtKeyInput" type="password" placeholder="' + esc(L.mgmtKeyPlaceholder) + '" value="' + esc(mgmtDraft) + '" />' +
+            '<button class="mini-btn" id="saveMgmtKey">' + L.mgmtKeySave + '</button>' +
+            (mgmtEditing ? '<button class="mini-btn" id="cancelMgmtKey">' + L.cancel + '</button>' : '') +
+          '</div>' +
+          '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>';
+      } else {
+        var mgmtControls = '' +
+          '<div class="mgmt-row">' +
+            '<span class="muted">' + L.mgmtKeyTitle + '</span>' +
+            '<span style="display:inline-flex;gap:5px">' +
+              '<button class="mini-btn" id="replaceMgmtKey">' + L.mgmtKeyReplace + '</button>' +
+              '<button class="mini-btn danger" id="clearMgmtKey">' + L.mgmtKeyClear + '</button>' +
+            '</span>' +
+          '</div>';
+
+        if (an && an.status === 'forbidden') {
+          tier2Body = mgmtControls + '<div class="stat-hint warn">' + esc(L.mgmtKeyForbidden) + '</div>';
+        } else if (an && an.status === 'rate-limited' && !an.data) {
+          tier2Body = mgmtControls + '<div class="stat-hint warn">' + esc(fmt(L.mgmtRateLimit, { s: an.retryAfterSec || 60 })) + '</div>';
+        } else if (an && an.data) {
+          var d = an.data;
+          var rateNote = (an.status === 'rate-limited')
+            ? '<div class="stat-hint warn">' + esc(fmt(L.mgmtRateLimit, { s: an.retryAfterSec || 60 })) + '</div>'
+            : '';
+          var maxModelSpend = (d.topModels && d.topModels.length && d.topModels[0].spend > 0) ? d.topModels[0].spend : 1;
+          var modelsHtml = (d.topModels && d.topModels.length)
+            ? '<div class="stat-subhead"><span>' + L.statsTopModels + '</span></div>' +
+              '<div class="model-list">' +
+                d.topModels.map(function (m) {
+                  var pct = Math.max(4, Math.min(100, Math.round((m.spend / maxModelSpend) * 100)));
+                  return '' +
+                    '<div class="model-row">' +
+                      '<div class="model-top">' +
+                        '<span class="model-name" title="' + esc(m.model) + '">' + esc(m.model) + '</span>' +
+                        '<span class="model-meta">' + fmtUsd(m.spend) + ' · ' + fmtCompact(m.requests) + '</span>' +
+                      '</div>' +
+                      '<div class="model-bar"><div class="model-fill" style="width:' + pct + '%"></div></div>' +
+                    '</div>';
+                }).join('') +
+              '</div>'
+            : '<div class="stat-hint">' + esc(L.statsNoActivity) + '</div>';
+
+          tier2Body = mgmtControls +
+            rateNote +
+            '<div class="stat-grid2">' +
+              '<div class="stat-tile"><div class="stat-lbl">' + L.statsBalance + '</div><div class="stat-val tnum">' + fmtUsd(d.balance) + '</div></div>' +
+              '<div class="stat-tile"><div class="stat-lbl">' + L.statsSpend30d + '</div><div class="stat-val tnum">' + fmtUsd(d.spend30d) + '</div></div>' +
+              '<div class="stat-tile"><div class="stat-lbl">' + L.statsRequests + '</div><div class="stat-val tnum">' + fmtCompact(d.totalRequests) + '</div></div>' +
+              '<div class="stat-tile"><div class="stat-lbl">' + L.statsTokens + '</div><div class="stat-val tnum">' + fmtCompact(d.totalTokens) + '</div></div>' +
+            '</div>' +
+            modelsHtml +
+            renderSparkline(d.dailySeries);
+        } else {
+          tier2Body = mgmtControls + '<div class="stat-hint">' + esc((an && an.error) || L.loading) + '</div>';
+        }
+      }
+
+      return '' +
+        '<div class="sect ' + (sectOpen.stats ? 'open' : '') + '" data-sect="stats">' +
+          '<div class="sect-head" data-sect-head="stats"><span>' + L.statsTitle + '</span>' +
+            '<span class="head-right">' +
+              '<span class="log-tools">' +
+                '<button id="statsRefreshBtn" data-tip="' + esc(L.statsRefresh) + '"' + (analyticsLoading ? ' disabled' : '') + '>↻</button>' +
+              '</span>' +
+              '<span class="chev">▶</span>' +
+            '</span>' +
+          '</div>' +
+          '<div class="sect-body">' +
+            tier1 +
+            '<div class="mgmt-box">' +
+              '<div class="stat-subhead" style="margin-top:0"><span>' + L.statsTier2 + '</span>' +
+                '<span class="key-status ' + (hasMgmt ? 'set' : '') + '">' + (hasMgmt ? L.mgmtKeySet : L.mgmtKeyUnset) + '</span>' +
+              '</div>' +
+              tier2Body +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function renderSkillSection(q) {
+      var st = (q && q._skillStatus) || {};
+      var botsTotal = typeof st.botsTotal === 'number' ? st.botsTotal : 0;
+      var botsInstalled = typeof st.botsInstalled === 'number' ? st.botsInstalled : 0;
+      var ocOk = !!st.opencodeInstalled;
+      var targets = Array.isArray(st.targets) ? st.targets : [];
+      var tipLines = targets.map(function (tg) {
+        return (tg.installed ? '✓ ' : '✗ ') + tg.name + ' (' + tg.path + ')';
+      }).join('\n');
+      var needsSync = !!(q._installedPath && ((botsTotal > 0 && botsInstalled < botsTotal) || !ocOk));
+
+      return '' +
+        '<div class="sect ' + (sectOpen.install ? 'open' : '') + '" data-sect="install">' +
+          '<div class="sect-head" data-sect-head="install"><span>' + L.installTitle + ' <i class="info" data-tip="' + esc(L.skillInfo) + '">i</i></span>' +
+            '<span class="head-right">' + (q._installedPath ? '<span class="ok-badge">✓ ' + L.installedBadge + '</span>' : '') +
+            '<span class="chev">▶</span></span></div>' +
+          '<div class="sect-body">' +
+            (targets.length
+              ? '<div class="skill-targets" data-tip="' + esc(tipLines) + '">' +
+                  '<span class="target-chip ' + (botsTotal > 0 && botsInstalled === botsTotal ? 'ok' : '') + '">' + fmt(L.skillBots, { i: botsInstalled, t: botsTotal }) + '</span>' +
+                  '<span class="target-chip ' + (ocOk ? 'ok' : '') + '">' + (ocOk ? '✓ ' : '✗ ') + L.skillOpenCode + '</span>' +
+                '</div>'
+              : '') +
+            (!q._installedPath ? '<button class="full-btn" id="installSkillBtn" style="margin-top:0">' + L.installSkill + '</button>' : '') +
+            (needsSync ? '<button class="full-btn" id="syncSkillBtn" style="margin-top:0">' + L.reinstallAll + '</button>' : '') +
+            '<div class="cfg-note" id="installStatus">' + (q._installedPath ? fmt(L.installPath, { path: q._installedPath }) : '') + '</div>' +
+            (q._installedPath ? '<button class="full-btn" id="uninstallSkillBtn" style="margin-top:6px;color:var(--orca-destructive,#e06c6c)">' + L.uninstallSkill + '</button>' : '') +
+          '</div>' +
         '</div>';
     }
 
@@ -859,6 +1171,9 @@
           '</div>' +
         '</div>' +
 
+        // Statistics section (collapsible)
+        renderStatsSection(q) +
+
         // API key section (collapsible)
         '<div class="sect ' + (sectOpen.key ? 'open' : '') + '" data-sect="key">' +
           '<div class="sect-head" data-sect-head="key"><span>' + L.keyTitle + '</span>' +
@@ -906,16 +1221,7 @@
         '</div>' +
 
         // Install section (collapsible)
-        '<div class="sect ' + (sectOpen.install ? 'open' : '') + '" data-sect="install">' +
-          '<div class="sect-head" data-sect-head="install"><span>' + L.installTitle + ' <i class="info" data-tip="' + esc(L.skillInfo) + '">i</i></span>' +
-            '<span class="head-right">' + (q._installedPath ? '<span class="ok-badge">✓ ' + L.installedBadge + '</span>' : '') +
-            '<span class="chev">▶</span></span></div>' +
-          '<div class="sect-body">' +
-            (!q._installedPath ? '<button class="full-btn" id="installSkillBtn" style="margin-top:0">' + L.installSkill + '</button>' : '') +
-            '<div class="cfg-note" id="installStatus">' + (q._installedPath ? fmt(L.installPath, { path: q._installedPath }) : '') + '</div>' +
-            (q._installedPath ? '<button class="full-btn" id="uninstallSkillBtn" style="margin-top:6px;color:var(--orca-destructive,#e06c6c)">' + L.uninstallSkill + '</button>' : '') +
-          '</div>' +
-        '</div>' +
+        renderSkillSection(q) +
 
         // Logs section (collapsible)
         '<div class="sect ' + (sectOpen.logs ? 'open' : '') + '" data-sect="logs">' +
@@ -1191,7 +1497,7 @@
         copyText(revealedKey || '', function () { cpk.textContent = '✓'; setTimeout(function () { cpk.textContent = '📋'; }, 1200); });
       };
 
-      var instBtn = document.getElementById('installSkillBtn');
+      var instBtn = document.getElementById('installSkillBtn') || document.getElementById('syncSkillBtn');
       if (instBtn) instBtn.onclick = async function () {
         var b = this; var old = b.textContent; b.disabled = true; b.textContent = '…';
         var st = document.getElementById('installStatus');
@@ -1208,6 +1514,53 @@
           if (st) st.textContent = (r && r.error) || '';
         } catch (e) { b.textContent = L.installFail; if (st) st.textContent = String(e); }
         setTimeout(function () { if (b) { b.textContent = old; b.disabled = false; } }, 2200);
+      };
+
+      // Statistics & Management key bindings
+      var statsRef = document.getElementById('statsRefreshBtn');
+      if (statsRef) statsRef.onclick = async function (ev) {
+        ev.stopPropagation();
+        analyticsLoading = true;
+        render();
+        try {
+          await refresh(true);
+        } finally {
+          analyticsLoading = false;
+          render();
+        }
+      };
+
+      var mki = document.getElementById('mgmtKeyInput');
+      if (mki) mki.oninput = function () { mgmtDraft = mki.value; };
+      var smk = document.getElementById('saveMgmtKey');
+      if (smk) smk.onclick = async function () {
+        var val = (mgmtDraft || '').trim();
+        if (!val) return;
+        smk.disabled = true;
+        try {
+          var r = await req('quota.setManagementKey', { key: val });
+          if (r && r.ok) {
+            mgmtDraft = ''; mgmtEditing = false;
+            if (state) state.hasMgmtKey = true;
+            analyticsState = await req('quota.getAnalytics', { force: true });
+          }
+        } catch (e) { /* ignore */ }
+        render();
+      };
+      var rmk = document.getElementById('replaceMgmtKey');
+      if (rmk) rmk.onclick = function () { mgmtEditing = true; mgmtDraft = ''; render(); };
+      var cmk = document.getElementById('cancelMgmtKey');
+      if (cmk) cmk.onclick = function () { mgmtEditing = false; mgmtDraft = ''; render(); };
+      var clmk = document.getElementById('clearMgmtKey');
+      if (clmk) clmk.onclick = async function () {
+        clmk.disabled = true;
+        try {
+          await req('quota.clearManagementKey');
+          mgmtDraft = ''; mgmtEditing = false;
+          if (state) state.hasMgmtKey = false;
+          analyticsState = { ok: false, status: 'no-key', hasMgmtKey: false, data: null };
+        } catch (e) { /* ignore */ }
+        render();
       };
 
       var uBtn = document.getElementById('uninstallSkillBtn');
