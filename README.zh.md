@@ -13,20 +13,16 @@
   距每日 00:00 UTC 重置的实时倒计时（悬停可查看**本地时区**的重置时间）。
 - **三种模式 + 自动** — **极速**、**均衡** 和 **省流**，以及 **自动**（按剩余额度阈值选择模式）。
   顶部还显示当前版本徽章（`v1.2.0`）。
-- **统计 (Tier 1 + Tier 2)** — 可折叠的 **统计** 分区，支持手动刷新，专为免费层级（`$0.00`）请求与速率监控设计：
-  - **Tier 1（开箱即用，无需 Management Key）** — 基于插件存储中的 24 小时滚动采样缓冲，实时计算**速率**（`req/min`、`req/s`、相对 `rpmCap` 的占用条）、**小时消耗**（`req/h` + 今日峰值 RPM）、**安全速率**（至 00:00 UTC 重置前的 `req/h`）以及**预测**（距耗尽 `~Xh Ym` / `可持续至重置` / `空闲`），并在底部保留一行紧凑的 USD 消费摘要。
-  - **Tier 2（可选 Management Key）** — 粘贴来自 `openrouter.ai/settings/keys` 的标准 Management API Key（个人账户仅支持读写密钥，只读作用域仅限 Organization）。插件强制执行**严格的只读 `GET` 白名单**（仅允许 `/api/v1/activity` 与 `/api/v1/credits`），使用 AES-256-GCM 静态加密，绝不导出到 `key.txt`。包含 **`请求 | Token | USD`** 切换条（默认 `请求`）、4 个 KPI 卡片、Token 明细条（输入、输出、缓存命中率、推理）、Top-8 热门模型（免费 `$0.00` 模型按请求数排第一）、Top-5 提供商条以及 30 天每日 SVG 柱状图（5 分钟缓存 + HTTP 429 退避）。
-- **设置弹窗（模式阈值）** — 点击顶部齿轮图标即可编辑极速（`>`）、省流（`<`）与均衡（`最小 – 最大`）
-  边界。相邻阈值保持联动且经过校验（`最小 < 最大`），保存按钮仅在存在未保存修改时启用。
-- **带 PIN 保护的 API 密钥** — 在可折叠的 **API 密钥** 分区中粘贴 OpenRouter 密钥（或使用 `key.txt`）。
-  密钥在插件存储中以 AES-256-GCM 静态加密（基于本机派生密钥），查看密钥需输入本地 PIN（仅存储
-  SHA-256 哈希），支持一键复制，并在 30 秒后或折叠分区时自动隐藏。
-- **技能配置 (`config.json`)** — 紧凑的 2×2 数值表单（`cronMinutes`、`maxWorkers`、`perWorkerRpm`、
-  `rpmCap`）以及 `defaultEffort`、`timezone` 和 `workWindowHours`，附带即时提示气泡。保存后会通过
-  Orca CLI 创建或更新名为 `Quota review` 的机器人自动化任务。
-- **内置 `quota-aware-planning` 技能** — 一键安装到所有 Orca 机器人（`~/.orca/bots/*/skills/quota-aware-planning`）及
-  OpenCode 全局镜像目录（`~/.config/opencode/skills/quota-aware-planning`，保留已有配置、密钥与模式文件），
-  显示目标状态（`机器人: X/Y`、`OpenCode`）、`已安装` 徽章、一键同步及卸载。
+- **统计 (Tier 1 + Tier 2)** — 可折叠的 **统计** 分区，支持手动刷新，每个 KPI 卡片、Token 标签、模型/提供商区块和 30 天柱状图均配有即时 `ⓘ` 提示，专为免费层级（`$0.00`）请求与速率监控设计：
+  - **Tier 1（开箱即用，无需 Management Key）** — 基于插件存储中的 24 小时滚动采样缓冲，实时计算**速率**（`req/min`、`req/s`、相对 `rpmCap` 的占用条）、**小时消耗**（`req/h` + 今日峰值 RPM）、**安全速率**（至 00:00 UTC 重置前的 `req/h`）以及**预测**（`~X小时 Y分` 耗尽倒计时 / `可持续至重置` / `空闲`），并在底部保留一行紧凑的 USD 消费摘要。
+  - **Tier 2（可选 Management Key）** — 在 **API 密钥** 分区粘贴标准 Management API Key（`openrouter.ai/settings/keys`；个人账户仅支持读写密钥，只读作用域仅限 Organization）。插件强制执行**严格的只读 `GET` 白名单**（仅允许 `/api/v1/activity` 与 `/api/v1/credits`），使用 AES-256-GCM 静态加密，绝不导出到 `key.txt`。包含 **`请求 | Token | USD`** 切换条（默认 `请求`）、4 个 KPI 卡片（本地化天数单位 `天`）、Token 明细条（输入、输出、缓存命中率、推理）、Top-8 热门模型（免费 `$0.00` 模型按请求数排第一）、Top-5 提供商条、30 天每日 SVG 柱状图（5 分钟缓存 + HTTP 429 退避），以及区分 HTTP `401`（密钥无效/过期/吊销）与 `403`（权限不足）的提示与快速跳转按钮。
+- **设置弹窗（模式阈值）** — 可视化 3 区间编辑器，配有实时比例进度条、两个边界滑块与数字输入框（**省流 / 均衡** 与 **均衡 / 极速**）、区间摘要列表、**恢复默认** 和 **保存阈值** 按钮。
+- **API 密钥（API 密钥 + 管理密钥）** — 统一的可折叠 **API 密钥** 分区，标题栏显示 `API ●` / `Mgmt ●` 状态徽章：
+  - **OpenRouter API 密钥**（或 `key.txt`）以 AES-256-GCM 静态加密，需输入本地 PIN（仅存 SHA-256 哈希）查看，支持一键复制与 30 秒自动隐藏。
+  - **管理密钥**（`orMgmtKeyEnc`，AES-256-GCM）支持行内保存、更换、解绑及只读 GET 白名单说明。
+- **技能（安装与 `config.json`）** — 统一的可折叠 **技能** 分区（标题栏显示 `✓ 已安装` 徽章）：
+  - **安装与目标** — 一键安装到所有 Orca 机器人（`~/.orca/bots/*/skills/quota-aware-planning`）及 OpenCode 全局镜像目录（`~/.config/opencode/skills/quota-aware-planning`，保留已有配置、密钥与模式文件），显示目标状态（`机器人: X/Y`、`OpenCode`）、一键同步及卸载。
+  - **技能配置 (`config.json`)** — 紧凑的 2×2 数值表单（`cronMinutes`、`maxWorkers`、`perWorkerRpm`、`rpmCap`）以及 `defaultEffort`、`timezone` 和 `workWindowHours`，附带即时提示气泡。保存后会通过 Orca CLI 创建或更新名为 `Quota review` 的机器人自动化任务。
 - **日志** — 可折叠的持久化日志视图，按级别着色（`info` / `warn` / `error`），提供复制、清除按钮
   及自动滚动。
 - **三种语言** — 支持英语、俄语和中文，按本地环境自动检测，并可在顶部下拉菜单一键切换（重启后保持）。

@@ -166,11 +166,78 @@
   .save-btn {
     margin-top: 8px; width: 100%; padding: 6px; border-radius: 7px; cursor: pointer;
     border: 1px solid var(--orca-border); background: var(--orca-secondary); color: var(--orca-secondary-foreground);
-    font-size: 12.5px; font-weight: 500; transition: opacity .12s, background .12s;
+    font-size: 12.5px; font-weight: 500; transition: opacity .12s, background .12s, border-color .12s;
   }
   .save-btn:disabled { opacity: .45; cursor: default; }
-  .save-btn:not(:disabled):hover { background: var(--orca-accent); }
+  .save-btn:not(:disabled) {
+    background: color-mix(in srgb, var(--turbo) 22%, transparent);
+    border-color: color-mix(in srgb, var(--turbo) 65%, transparent);
+    color: var(--orca-foreground);
+    font-weight: 600;
+  }
+  .save-btn:not(:disabled):hover { background: color-mix(in srgb, var(--turbo) 32%, transparent); }
   .save-btn.saved { background: color-mix(in srgb, var(--ok) 22%, transparent); border-color: var(--ok); color: var(--ok); }
+
+  /* unified section helpers */
+  .sub-sep { height: 1px; background: var(--orca-border); margin: 10px 0; }
+  .sub-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 11.5px; font-weight: 600; color: var(--orca-muted-foreground); margin-bottom: 6px;
+  }
+  .sub-head-l { display: inline-flex; align-items: center; gap: 5px; }
+
+  /* redesigned thresholds modal */
+  .thr-bar-wrap { margin: 4px 0 12px; }
+  .thr-bar {
+    display: flex; height: 10px; border-radius: 999px; overflow: hidden;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.08);
+  }
+  .thr-seg { height: 100%; transition: width .08s linear; }
+  .thr-seg.eco { background: var(--eco); }
+  .thr-seg.bal { background: var(--balance); }
+  .thr-seg.turbo { background: var(--turbo); }
+  .thr-bar-ticks {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10.5px; color: var(--orca-muted-foreground); margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .thr-ctrl {
+    padding: 8px 9px; border-radius: 8px; margin-bottom: 8px;
+    background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07);
+  }
+  .thr-ctrl-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px;
+  }
+  .thr-ctrl-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+  .thr-dot-pair { display: inline-flex; align-items: center; gap: 2px; }
+  .thr-dot-pair .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .thr-num-wrap { display: inline-flex; align-items: center; gap: 4px; }
+  .thr-num-wrap input {
+    width: 58px; text-align: right; padding: 3px 6px;
+    background: var(--orca-input); color: var(--orca-foreground);
+    border: 1px solid var(--orca-border); border-radius: 6px; font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .thr-num-wrap .unit { font-size: 10.5px; color: var(--orca-muted-foreground); }
+  .thr-slider {
+    width: 100%; margin: 2px 0 4px; accent-color: var(--balance); cursor: pointer; height: 4px;
+  }
+  .thr-slider.turbo-sl { accent-color: var(--turbo); }
+  .thr-slider.eco-sl { accent-color: var(--eco); }
+  .thr-cap { font-size: 10.5px; color: var(--orca-muted-foreground); line-height: 1.3; }
+  .thr-zones {
+    display: flex; flex-direction: column; gap: 4px; margin: 8px 0 10px;
+    padding: 7px 9px; border-radius: 7px; background: rgba(255,255,255,.02);
+    border: 1px solid rgba(255,255,255,.06); font-size: 11px;
+  }
+  .thr-zone-row { display: flex; align-items: center; gap: 6px; }
+  .thr-zone-row .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+  .thr-zone-name { font-weight: 600; min-width: 54px; }
+  .thr-zone-range { font-variant-numeric: tabular-nums; color: var(--orca-foreground); font-weight: 500; white-space: nowrap; }
+  .thr-zone-desc { color: var(--orca-muted-foreground); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modal-foot { display: flex; gap: 6px; margin-top: 4px; }
+  .modal-foot .full-btn { margin-top: 0; flex: 0 0 auto; width: auto; padding: 6px 10px; font-size: 12px; }
+  .modal-foot .save-btn { margin-top: 0; flex: 1 1 auto; }
 
   /* key accordion */
   .acc { border: 1px solid var(--orca-border); border-radius: 8px; overflow: hidden; }
@@ -261,7 +328,7 @@
   /* settings modal */
   .modal-bg { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.5);
     display: flex; align-items: flex-start; justify-content: center; padding-top: 60px; }
-  .modal { width: 100%; max-width: 340px; background: var(--orca-popover); color: var(--orca-popover-foreground);
+  .modal { width: calc(100% - 20px); max-width: 380px; background: var(--orca-popover); color: var(--orca-popover-foreground);
     border: 1px solid var(--orca-border); border-radius: 10px; padding: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
   .modal-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
   .modal-head .icon-btn { margin-left: auto; }
@@ -273,7 +340,16 @@
     background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07);
     border-radius: 6px; padding: 6px 7px; min-width: 0;
   }
-  .stat-lbl { font-size: 10.5px; color: var(--orca-muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat-lbl { font-size: 10.5px; color: var(--orca-muted-foreground); display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .stat-lbl-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat-callout {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; border-radius: 7px; margin-top: 4px;
+    background: rgba(255,255,255,.025); border: 1px solid var(--orca-border);
+    font-size: 11px; line-height: 1.35; color: var(--orca-muted-foreground);
+  }
+  .stat-callout.warn { border-color: color-mix(in srgb, var(--balance) 45%, transparent); color: var(--balance); }
+  .stat-callout .mini-btn { flex: 0 0 auto; white-space: nowrap; }
   .stat-val { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stat-sub { font-size: 10px; color: var(--orca-muted-foreground); font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rate-bar { height: 3px; border-radius: 999px; background: rgba(255,255,255,.08); margin-top: 4px; overflow: hidden; }
@@ -386,7 +462,13 @@
         summary: 'effort {e} · {w} wk · sub {s}',
         subOn: 'on',
         subOff: 'off',
-        keyTitle: 'API key',
+        keyTitle: 'API keys',
+        apiKeySub: 'OpenRouter API key',
+        apiBadgeSet: 'API ●',
+        apiBadgeUnset: 'API ○',
+        mgmtBadgeSet: 'Mgmt ●',
+        mgmtBadgeUnset: 'Mgmt ○',
+        skillInstallSub: 'Installation & targets',
         keySet: '● Set',
         keySetTxt: '● Set',
         keyUnset: '● Not set',
@@ -465,8 +547,38 @@
         forecastTitle: 'Forecast',
         forecastIdle: 'Idle',
         forecastLasts: 'Lasts to reset',
-        forecastToZero: 'to 0',
+        forecastToZero: 'until empty',
         forecastSafe: 'sustainable',
+        etaHm: '~{h}h {m}m',
+        etaM: '~{m}m',
+        activeDaysTpl: '{n} / 30d',
+        tipRate: 'Current request burn rate computed from recent quota samples (req/min and req/s). Bar shows utilization vs RPM cap (typically 20 RPM on OpenRouter free tier).',
+        tipBurn: 'Projected hourly request rate at your current pace (req/h) and today\'s highest observed RPM peak.',
+        tipSafePace: 'Sustainable hourly budget (req/h) from now until the daily reset at 00:00 UTC so you do not hit 0 early.',
+        tipForecast: 'Estimated time until today\'s remaining RPD reaches 0 at the current burn rate. Shows "Lasts to reset" when your current pace is below the safe budget.',
+        tipRequests30d: 'Total requests over the last 30 days from OpenRouter Activity, plus average per active day and single-day peak.',
+        tipTokens30d: 'Total prompt + completion tokens over the last 30 days and prompt cache hit percentage.',
+        tipActiveDays: 'How many of the last 30 days had requests, plus today\'s UTC request count (Activity data freshness is ~30 min).',
+        tipBalance: 'Remaining OpenRouter account credits and total 30-day USD spend.',
+        tipTokPrompt: 'Input tokens sent to models in prompts over the last 30 days.',
+        tipTokCompletion: 'Output tokens generated by models over the last 30 days.',
+        tipTokCached: 'Prompt tokens served from provider cache (reduces latency and cost).',
+        tipTokReasoning: 'Internal chain-of-thought / reasoning tokens generated by thinking models.',
+        tipTopModels: 'Top models over the last 30 days. Switch Requests | Tokens | USD to re-sort; hover a row for full breakdown.',
+        tipTopProviders: 'Top inference providers over the last 30 days by request share. Hover a chip for tokens and USD.',
+        tipDailyChart: 'Daily activity over the last 30 days for the active metric (Requests | Tokens | USD). Hover a bar for exact daily totals.',
+        thrEcoBound: 'Eco / Balance boundary',
+        thrTurboBound: 'Balance / Turbo boundary',
+        thrEcoCap: 'Below this remaining RPD → Eco',
+        thrTurboCap: 'Above this remaining RPD → Turbo',
+        thrZoneTurboDesc: 'full speed, no throttle',
+        thrZoneBalDesc: 'moderate pace, preserve budget',
+        thrZoneEcoDesc: 'conserve remaining until 00:00 UTC',
+        resetDefaults: 'Reset defaults',
+        addMgmtKey: 'Add Management Key',
+        replaceMgmtKeyBtn: 'Replace Key',
+        mgmtCalloutNoKey: 'Add a Management Key in API keys to view 30-day spend, tokens, models, and provider analytics.',
+        mgmtKeyUnauthorized: 'OpenRouter returned 401. Your Management Key is invalid, expired, or revoked — check OpenRouter Settings → Management Keys and replace it.',
         keySpendLine: 'Key spend: {d} today · {t} total',
         keyRemShort: 'rem {r} / {l}',
         statsTier2: '30-day analytics',
@@ -481,7 +593,7 @@
         mgmtKeyReplace: 'Replace',
         mgmtKeyClear: 'Unlink',
         mgmtKeyHint: 'Paste a Management API Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). Personal accounts only issue Read/Write keys (read-only scope requires an Organization); this plugin enforces a strict GET-only allowlist (/api/v1/activity and /api/v1/credits only), encrypts it with AES-256-GCM, and never exports it to key.txt.',
-        mgmtKeyForbidden: 'OpenRouter returned 403. A regular inference key cannot read /activity or /credits — paste a Management Key from OpenRouter Settings → Management Keys.',
+        mgmtKeyForbidden: 'OpenRouter returned 403. Insufficient permissions — a Management Key from OpenRouter Settings → Management Keys is required.',
         mgmtRateLimit: 'Rate limited (HTTP 429). Retry in {s}s.',
         statsBalance: 'Balance / Spend',
         stats30dSub: '30d: {s}',
@@ -530,7 +642,13 @@
         summary: 'effort {e} · {w} ворк. · {s}',
         subOn: 'субагенты вкл',
         subOff: 'без субагентов',
-        keyTitle: 'API-ключ',
+        keyTitle: 'API-ключи',
+        apiKeySub: 'API-ключ OpenRouter',
+        apiBadgeSet: 'API ●',
+        apiBadgeUnset: 'API ○',
+        mgmtBadgeSet: 'Mgmt ●',
+        mgmtBadgeUnset: 'Mgmt ○',
+        skillInstallSub: 'Установка и цели',
         keySet: '● Задан',
         keySetTxt: '● Задан',
         keyUnset: '● Не задан',
@@ -608,8 +726,38 @@
         forecastTitle: 'Прогноз',
         forecastIdle: 'Простой',
         forecastLasts: 'Хватит до сброса',
-        forecastToZero: 'до 0',
+        forecastToZero: 'до исчерпания',
         forecastSafe: 'в пределах нормы',
+        etaHm: '~{h}ч {m}м',
+        etaM: '~{m}м',
+        activeDaysTpl: '{n} / 30 дн',
+        tipRate: 'Текущая скорость расхода по последним замерам квоты (запр/мин и запр/с). Полоса показывает загрузку относительно лимита RPM (обычно 20 RPM на free tier).',
+        tipBurn: 'Прогноз часового расхода при текущем темпе (запр/ч) и максимальный зафиксированный пик RPM за сегодня.',
+        tipSafePace: 'Сколько запр/ч можно безопасно тратить до ежедневного сброса в 00:00 UTC, чтобы не исчерпать квоту раньше времени.',
+        tipForecast: 'Расчётное время до обнуления сегодняшнего остатка RPD при текущем темпе. Показывает «Хватит до сброса», если темп ниже безопасного бюджета.',
+        tipRequests30d: 'Всего запросов за последние 30 дней по данным OpenRouter Activity, среднее за активный день и пик за один день.',
+        tipTokens30d: 'Сумма входных (prompt) и выходных (completion) токенов за 30 дней и процент попаданий в кэш.',
+        tipActiveDays: 'Сколько дней из последних 30 были запросы, плюс число запросов за сегодня (UTC; обновление Activity ~30 мин).',
+        tipBalance: 'Оставшийся баланс кредитов аккаунта OpenRouter и общий расход в USD за 30 дней.',
+        tipTokPrompt: 'Входные токены, отправленные моделям в промптах за 30 дней.',
+        tipTokCompletion: 'Выходные токены, сгенерированные моделями за 30 дней.',
+        tipTokCached: 'Токены промпта, отданные из кэша провайдера (снижают задержку и стоимость).',
+        tipTokReasoning: 'Внутренние токены рассуждений (chain-of-thought), сгенерированные thinking-моделями.',
+        tipTopModels: 'Топ моделей за 30 дней. Переключайте Запросы | Токены | USD для сортировки; наведите на строку для деталей.',
+        tipTopProviders: 'Топ провайдеров инференса за 30 дней по доле запросов. Наведите на чип для токенов и USD.',
+        tipDailyChart: 'Активность по дням за 30 дней для выбранной метрики (Запросы | Токены | USD). Наведите на столбик для точных цифр.',
+        thrEcoBound: 'Граница Эко / Баланс',
+        thrTurboBound: 'Граница Баланс / Турбо',
+        thrEcoCap: 'Ниже этого остатка RPD → Эко',
+        thrTurboCap: 'Выше этого остатка RPD → Турбо',
+        thrZoneTurboDesc: 'полная скорость, без ограничений',
+        thrZoneBalDesc: 'умеренный темп, бережёт бюджет',
+        thrZoneEcoDesc: 'экономия остатка до 00:00 UTC',
+        resetDefaults: 'Сбросить',
+        addMgmtKey: 'Добавить ключ',
+        replaceMgmtKeyBtn: 'Заменить ключ',
+        mgmtCalloutNoKey: 'Добавьте Management Key в разделе API-ключи, чтобы видеть аналитику расходов, токенов, моделей и провайдеров за 30 дней.',
+        mgmtKeyUnauthorized: 'OpenRouter вернул 401. Management Key недействителен, истёк или отозван — проверьте OpenRouter Settings → Management Keys и замените его.',
         keySpendLine: 'Расход ключа: {d} сегодня · {t} всего',
         keyRemShort: 'ост {r} / {l}',
         statsTier2: 'Аналитика за 30 дней',
@@ -624,7 +772,7 @@
         mgmtKeyReplace: 'Заменить',
         mgmtKeyClear: 'Отвязать',
         mgmtKeyHint: 'Вставьте Management API Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). В личных аккаунтах доступны только Read/Write ключи (read-only есть только в Organization); плагин принудительно разрешает только GET-запросы к /api/v1/activity и /api/v1/credits, шифрует ключ (AES-256-GCM) и никогда не экспортирует его в key.txt.',
-        mgmtKeyForbidden: 'OpenRouter вернул 403. Обычный ключ не имеет доступа к /activity и /credits — нужен Management Key из OpenRouter Settings → Management Keys.',
+        mgmtKeyForbidden: 'OpenRouter вернул 403. Недостаточно прав — требуется Management Key из OpenRouter Settings → Management Keys.',
         mgmtRateLimit: 'Лимит запросов (HTTP 429). Повтор через {s}с.',
         statsBalance: 'Баланс / Расход',
         stats30dSub: '30д: {s}',
@@ -674,6 +822,12 @@
         subOn: '开',
         subOff: '关',
         keyTitle: 'API 密钥',
+        apiKeySub: 'OpenRouter API 密钥',
+        apiBadgeSet: 'API ●',
+        apiBadgeUnset: 'API ○',
+        mgmtBadgeSet: 'Mgmt ●',
+        mgmtBadgeUnset: 'Mgmt ○',
+        skillInstallSub: '安装与目标',
         keySet: '● 已设置',
         keySetTxt: '● 已设置',
         keyUnset: '● 未设置',
@@ -751,8 +905,38 @@
         forecastTitle: '预测',
         forecastIdle: '空闲',
         forecastLasts: '可持续至重置',
-        forecastToZero: '至耗尽',
+        forecastToZero: '耗尽倒计时',
         forecastSafe: '可持续',
+        etaHm: '~{h}小时 {m}分',
+        etaM: '~{m}分',
+        activeDaysTpl: '{n} / 30 天',
+        tipRate: '根据近期配额采样计算的当前请求速率（请求/分钟与请求/秒）。进度条显示相对于 RPM 上限（OpenRouter 免费版通常为 20 RPM）的利用率。',
+        tipBurn: '按当前速率估算的每小时请求消耗（请求/小时）以及今日观测到的最高 RPM 峰值。',
+        tipSafePace: '从现在到每日 00:00 UTC 重置前每小时可安全消耗的请求数（请求/小时），避免过早耗尽。',
+        tipForecast: '按当前速率预计今日剩余 RPD 降至 0 的时间。若当前速率低于安全预算，则显示"可持续至重置"。',
+        tipRequests30d: 'OpenRouter Activity 统计的近 30 天总请求数、活跃日均值和单日峰值。',
+        tipTokens30d: '近 30 天输入（Prompt）与输出（Completion）Token 总量及缓存命中率。',
+        tipActiveDays: '近 30 天中有请求的天数，以及今日 UTC 请求数（Activity 数据延迟约 30 分钟）。',
+        tipBalance: 'OpenRouter 账户剩余余额以及近 30 天总消费（USD）。',
+        tipTokPrompt: '近 30 天发送给模型的输入提示词 Token。',
+        tipTokCompletion: '近 30 天模型生成的输出 Token。',
+        tipTokCached: '从提供商缓存中命中的提示词 Token（可降低延迟与费用）。',
+        tipTokReasoning: '思考型模型生成的内部推理（chain-of-thought）Token。',
+        tipTopModels: '近 30 天热门模型。可切换 请求 | Token | USD 排序；悬停行可查看完整明细。',
+        tipTopProviders: '近 30 天按请求占比排序的热门推理提供商。悬停标签可查看 Token 与 USD。',
+        tipDailyChart: '近 30 天所选指标（请求 | Token | USD）的每日活动趋势。悬停柱状条可查看当日精确数值。',
+        thrEcoBound: '省流 / 均衡边界',
+        thrTurboBound: '均衡 / 极速边界',
+        thrEcoCap: '剩余 RPD 低于此值 → 省流',
+        thrTurboCap: '剩余 RPD 高于此值 → 极速',
+        thrZoneTurboDesc: '全速运行，不限流',
+        thrZoneBalDesc: '适中节奏，兼顾配额',
+        thrZoneEcoDesc: '节约剩余配额至 00:00 UTC',
+        resetDefaults: '恢复默认',
+        addMgmtKey: '添加管理密钥',
+        replaceMgmtKeyBtn: '更换密钥',
+        mgmtCalloutNoKey: '在 API 密钥中添加 Management Key，即可查看 30 天消费、Token、模型与提供商分析。',
+        mgmtKeyUnauthorized: 'OpenRouter 返回 401。管理密钥无效、已过期或已吊销——请检查 OpenRouter Settings → Management Keys 并更换。',
         keySpendLine: '密钥消费：今日 {d} · 总计 {t}',
         keyRemShort: '余 {r} / {l}',
         statsTier2: '30 天分析',
@@ -767,7 +951,7 @@
         mgmtKeyReplace: '更换',
         mgmtKeyClear: '解绑',
         mgmtKeyHint: '请粘贴 OpenRouter Settings → Management Keys (openrouter.ai/settings/keys) 中的 Management API Key。个人账户仅提供读写密钥（仅 Organization 支持只读作用域）；本插件强制执行严格的只读 GET 白名单（仅限 /api/v1/activity 与 /api/v1/credits），使用 AES-256-GCM 本地加密，且绝不导出到 key.txt。',
-        mgmtKeyForbidden: 'OpenRouter 返回 403。普通推理密钥无法读取 /activity 或 /credits，请使用 OpenRouter Settings → Management Keys 中的管理密钥。',
+        mgmtKeyForbidden: 'OpenRouter 返回 403。权限不足——需要 OpenRouter Settings → Management Keys 中的管理密钥。',
         mgmtRateLimit: '请求受限 (HTTP 429)，{s} 秒后重试。',
         statsBalance: '余额 / 消费',
         stats30dSub: '30天：{s}',
@@ -816,7 +1000,7 @@
     let accOpen = false;
     let settingsOpen = false;
     let openCfg = null;
-    let sectOpen = { stats: false, key: false, cfg: false, install: false, logs: false };
+    let sectOpen = { stats: false, key: false, skill: false, logs: false };
     let keyDraft = '';
     let mgmtDraft = '';
     let mgmtEditing = false;
@@ -992,8 +1176,8 @@
       var m = Math.round(sec / 60);
       var h = Math.floor(m / 60);
       var remM = m % 60;
-      if (h > 0) return '~' + h + 'h ' + remM + 'm';
-      return '~' + remM + 'm';
+      if (h > 0) return fmt(L.etaHm, { h: h, m: remM });
+      return fmt(L.etaM, { m: remM });
     }
 
     function metricVal(obj, metric) {
@@ -1034,7 +1218,7 @@
       return '' +
         '<div class="spark-wrap">' +
           '<div class="spark-head">' +
-            '<span>' + title + '</span>' +
+            '<span class="sub-head-l">' + title + ' <i class="info" data-tip="' + esc(L.tipDailyChart) + '">i</i></span>' +
             '<span class="tnum">' + fmt(L.statsPeakShort, { v: fmtMetricVal(maxVal, metric) }) + ' · ' + esc(last.date) + ': ' + fmtMetricVal(lastVal, metric) + '</span>' +
           '</div>' +
           '<svg class="spark-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
@@ -1080,23 +1264,23 @@
         '<div class="stat-subhead" style="margin-top:0"><span>' + L.statsTier1 + '</span></div>' +
         '<div class="stat-grid2">' +
           '<div class="stat-tile">' +
-            '<div class="stat-lbl">' + L.rateTitle + '</div>' +
+            '<div class="stat-lbl"><span class="stat-lbl-txt">' + L.rateTitle + '</span><i class="info" data-tip="' + esc(L.tipRate) + '">i</i></div>' +
             '<div class="stat-val tnum">' + rateVal + '</div>' +
             '<div class="stat-sub">' + esc(rateSub) + '</div>' +
             '<div class="rate-bar"><div class="rate-fill" style="width:' + ratePct + '%;background:' + rateColor + '"></div></div>' +
           '</div>' +
           '<div class="stat-tile">' +
-            '<div class="stat-lbl">' + L.burnTitle + '</div>' +
+            '<div class="stat-lbl"><span class="stat-lbl-txt">' + L.burnTitle + '</span><i class="info" data-tip="' + esc(L.tipBurn) + '">i</i></div>' +
             '<div class="stat-val tnum">' + burnVal + '</div>' +
             '<div class="stat-sub">' + esc(burnSub) + '</div>' +
           '</div>' +
           '<div class="stat-tile">' +
-            '<div class="stat-lbl">' + L.safePaceTitle + '</div>' +
+            '<div class="stat-lbl"><span class="stat-lbl-txt">' + L.safePaceTitle + '</span><i class="info" data-tip="' + esc(L.tipSafePace) + '">i</i></div>' +
             '<div class="stat-val tnum">' + safeVal + '</div>' +
             '<div class="stat-sub">' + esc(L.untilReset) + '</div>' +
           '</div>' +
           '<div class="stat-tile">' +
-            '<div class="stat-lbl">' + L.forecastTitle + '</div>' +
+            '<div class="stat-lbl"><span class="stat-lbl-txt">' + L.forecastTitle + '</span><i class="info" data-tip="' + esc(L.tipForecast) + '">i</i></div>' +
             '<div class="stat-val tnum">' + esc(fcVal) + '</div>' +
             '<div class="stat-sub">' + esc(fcSub) + '</div>' +
           '</div>' +
@@ -1107,127 +1291,124 @@
       var an = analyticsState;
       var tier2Body = '';
 
-      if (!hasMgmt || mgmtEditing) {
+      if (!hasMgmt) {
         tier2Body = '' +
-          '<div class="key-input-wrap" style="margin-top:4px">' +
-            '<input id="mgmtKeyInput" type="password" placeholder="' + esc(L.mgmtKeyPlaceholder) + '" value="' + esc(mgmtDraft) + '" />' +
-            '<button class="mini-btn" id="saveMgmtKey">' + L.mgmtKeySave + '</button>' +
-            (mgmtEditing ? '<button class="mini-btn" id="cancelMgmtKey">' + L.cancel + '</button>' : '') +
-          '</div>' +
-          '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>';
-      } else {
-        var mgmtControls = '' +
-          '<div class="mgmt-row">' +
-            '<span class="muted">' + L.mgmtKeyTitle + '</span>' +
-            '<span style="display:inline-flex;gap:5px">' +
-              '<button class="mini-btn" id="replaceMgmtKey">' + L.mgmtKeyReplace + '</button>' +
-              '<button class="mini-btn danger" id="clearMgmtKey">' + L.mgmtKeyClear + '</button>' +
-            '</span>' +
+          '<div class="stat-callout">' +
+            '<span>' + esc(L.mgmtCalloutNoKey) + '</span>' +
+            '<button class="mini-btn" id="jumpAddMgmtKey">' + L.addMgmtKey + '</button>' +
+          '</div>';
+      } else if (an && an.status === 'unauthorized') {
+        tier2Body = '' +
+          '<div class="stat-callout warn">' +
+            '<span>' + esc(L.mgmtKeyUnauthorized) + '</span>' +
+            '<button class="mini-btn" id="jumpReplaceMgmtKey">' + L.replaceMgmtKeyBtn + '</button>' +
+          '</div>';
+      } else if (an && an.status === 'forbidden') {
+        tier2Body = '' +
+          '<div class="stat-callout warn">' +
+            '<span>' + esc(L.mgmtKeyForbidden) + '</span>' +
+            '<button class="mini-btn" id="jumpReplaceMgmtKey">' + L.replaceMgmtKeyBtn + '</button>' +
+          '</div>';
+      } else if (an && an.status === 'rate-limited' && !an.data) {
+        tier2Body = '<div class="stat-hint warn">' + esc(fmt(L.mgmtRateLimit, { s: an.retryAfterSec || 60 })) + '</div>';
+      } else if (an && an.data) {
+        var d = an.data;
+        var rateNote = (an.status === 'rate-limited')
+          ? '<div class="stat-hint warn">' + esc(fmt(L.mgmtRateLimit, { s: an.retryAfterSec || 60 })) + '</div>'
+          : '';
+
+        var metricBar = '' +
+          '<div class="metric-pills">' +
+            '<button class="metric-pill ' + (statsMetric === 'requests' ? 'active' : '') + '" data-stat-metric="requests">' + L.metricRequests + '</button>' +
+            '<button class="metric-pill ' + (statsMetric === 'tokens' ? 'active' : '') + '" data-stat-metric="tokens">' + L.metricTokens + '</button>' +
+            '<button class="metric-pill ' + (statsMetric === 'usd' ? 'active' : '') + '" data-stat-metric="usd">' + L.metricUsd + '</button>' +
           '</div>';
 
-        if (an && an.status === 'forbidden') {
-          tier2Body = mgmtControls + '<div class="stat-hint warn">' + esc(L.mgmtKeyForbidden) + '</div>';
-        } else if (an && an.status === 'rate-limited' && !an.data) {
-          tier2Body = mgmtControls + '<div class="stat-hint warn">' + esc(fmt(L.mgmtRateLimit, { s: an.retryAfterSec || 60 })) + '</div>';
-        } else if (an && an.data) {
-          var d = an.data;
-          var rateNote = (an.status === 'rate-limited')
-            ? '<div class="stat-hint warn">' + esc(fmt(L.mgmtRateLimit, { s: an.retryAfterSec || 60 })) + '</div>'
-            : '';
+        var reqSub = fmt(L.statsAvgPeak, {
+          a: fmtCompact(d.avgRequestsPerActiveDay || 0),
+          p: d.peakDay ? fmtCompact(d.peakDay.requests) : '0'
+        });
+        var tokSub = (d.cachedTokens > 0)
+          ? fmt(L.statsCacheHit, { p: d.cacheHitPct != null ? d.cacheHitPct : 0 })
+          : fmt(L.statsInOut, { i: fmtCompact(d.promptTokens || 0), o: fmtCompact(d.completionTokens || 0) });
+        var actSub = fmt(L.statsTodayReq, { n: fmtCompact(d.todayRequests || 0) });
+        var balVal = d.balance !== null ? fmtUsd(d.balance) : fmtUsd(d.spend30d);
+        var balSub = fmt(L.stats30dSub, { s: fmtUsd(d.spend30d) });
 
-          var metricBar = '' +
-            '<div class="metric-pills">' +
-              '<button class="metric-pill ' + (statsMetric === 'requests' ? 'active' : '') + '" data-stat-metric="requests">' + L.metricRequests + '</button>' +
-              '<button class="metric-pill ' + (statsMetric === 'tokens' ? 'active' : '') + '" data-stat-metric="tokens">' + L.metricTokens + '</button>' +
-              '<button class="metric-pill ' + (statsMetric === 'usd' ? 'active' : '') + '" data-stat-metric="usd">' + L.metricUsd + '</button>' +
-            '</div>';
+        var tokStrip = '' +
+          '<div class="tok-strip">' +
+            '<span class="tok-chip" data-tip="' + esc(L.tipTokPrompt) + '">' + L.tokPrompt + ': ' + fmtCompact(d.promptTokens || 0) + '</span>' +
+            '<span class="tok-chip" data-tip="' + esc(L.tipTokCompletion) + '">' + L.tokCompletion + ': ' + fmtCompact(d.completionTokens || 0) + '</span>' +
+            '<span class="tok-chip" data-tip="' + esc(L.tipTokCached) + '">' + L.tokCached + ': ' + fmtCompact(d.cachedTokens || 0) + ' (' + (d.cacheHitPct != null ? d.cacheHitPct : 0) + '%)</span>' +
+            ((d.reasoningTokens && d.reasoningTokens > 0) ? '<span class="tok-chip" data-tip="' + esc(L.tipTokReasoning) + '">' + L.tokReasoning + ': ' + fmtCompact(d.reasoningTokens) + '</span>' : '') +
+          '</div>';
 
-          var reqSub = fmt(L.statsAvgPeak, {
-            a: fmtCompact(d.avgRequestsPerActiveDay || 0),
-            p: d.peakDay ? fmtCompact(d.peakDay.requests) : '0'
-          });
-          var tokSub = (d.cachedTokens > 0)
-            ? fmt(L.statsCacheHit, { p: d.cacheHitPct != null ? d.cacheHitPct : 0 })
-            : fmt(L.statsInOut, { i: fmtCompact(d.promptTokens || 0), o: fmtCompact(d.completionTokens || 0) });
-          var actSub = fmt(L.statsTodayReq, { n: fmtCompact(d.todayRequests || 0) });
-          var balVal = d.balance !== null ? fmtUsd(d.balance) : fmtUsd(d.spend30d);
-          var balSub = fmt(L.stats30dSub, { s: fmtUsd(d.spend30d) });
+        var sortedModels = Array.isArray(d.topModels) ? d.topModels.slice() : [];
+        sortedModels.sort(function (a, b) {
+          return (metricVal(b, statsMetric) - metricVal(a, statsMetric)) || (b.requests - a.requests) || (b.tokens - a.tokens);
+        });
+        var maxModelVal = (sortedModels.length && metricVal(sortedModels[0], statsMetric) > 0)
+          ? metricVal(sortedModels[0], statsMetric)
+          : 1;
 
-          var tokStrip = '' +
-            '<div class="tok-strip">' +
-              '<span class="tok-chip">' + L.tokPrompt + ': ' + fmtCompact(d.promptTokens || 0) + '</span>' +
-              '<span class="tok-chip">' + L.tokCompletion + ': ' + fmtCompact(d.completionTokens || 0) + '</span>' +
-              '<span class="tok-chip">' + L.tokCached + ': ' + fmtCompact(d.cachedTokens || 0) + ' (' + (d.cacheHitPct != null ? d.cacheHitPct : 0) + '%)</span>' +
-              ((d.reasoningTokens && d.reasoningTokens > 0) ? '<span class="tok-chip">' + L.tokReasoning + ': ' + fmtCompact(d.reasoningTokens) + '</span>' : '') +
-            '</div>';
+        var modelsHtml = sortedModels.length
+          ? '<div class="stat-subhead"><span class="sub-head-l">' + L.statsTopModels + ' <i class="info" data-tip="' + esc(L.tipTopModels) + '">i</i></span>' + metricBar + '</div>' +
+            '<div class="model-list">' +
+              sortedModels.map(function (m) {
+                var mv = metricVal(m, statsMetric);
+                var pct = mv > 0 ? Math.max(4, Math.min(100, Math.round((mv / maxModelVal) * 100))) : 0;
+                var share = Math.round(m.requestSharePct != null ? m.requestSharePct : 0);
+                var meta = '';
+                if (statsMetric === 'usd') {
+                  meta = fmtUsd(m.spend) + ' · ' + fmtCompact(m.requests) + ' (' + share + '%) · ' + fmtCompact(m.tokens) + ' tok';
+                } else if (statsMetric === 'tokens') {
+                  meta = fmtCompact(m.tokens) + ' tok · ' + fmtCompact(m.requests) + ' (' + share + '%)' + (m.spend > 0 ? ' · ' + fmtUsd(m.spend) : '');
+                } else {
+                  meta = fmtCompact(m.requests) + ' (' + share + '%) · ' + fmtCompact(m.tokens) + ' tok' + (m.spend > 0 ? ' · ' + fmtUsd(m.spend) : '');
+                }
+                var tip = m.model + (m.provider ? ' (' + m.provider + ')' : '') +
+                  '\nRequests: ' + m.requests + ' (' + (m.requestSharePct != null ? m.requestSharePct : share) + '%)' +
+                  '\nTokens: ' + fmtCompact(m.tokens) + ' (in ' + fmtCompact(m.promptTokens || 0) + ' / out ' + fmtCompact(m.completionTokens || 0) +
+                  (m.cachedTokens > 0 ? ' / cache ' + fmtCompact(m.cachedTokens) : '') +
+                  (m.reasoningTokens > 0 ? ' / reas ' + fmtCompact(m.reasoningTokens) : '') + ')' +
+                  '\nSpend: ' + fmtUsd(m.spend);
+                return '' +
+                  '<div class="model-row" data-tip="' + esc(tip) + '">' +
+                    '<div class="model-top">' +
+                      '<span class="model-name">' + esc(m.model) + '</span>' +
+                      '<span class="model-meta">' + meta + '</span>' +
+                    '</div>' +
+                    '<div class="model-bar"><div class="model-fill" style="width:' + pct + '%"></div></div>' +
+                  '</div>';
+              }).join('') +
+            '</div>'
+          : '<div class="stat-hint">' + esc(L.statsNoActivity) + '</div>';
 
-          var sortedModels = Array.isArray(d.topModels) ? d.topModels.slice() : [];
-          sortedModels.sort(function (a, b) {
-            return (metricVal(b, statsMetric) - metricVal(a, statsMetric)) || (b.requests - a.requests) || (b.tokens - a.tokens);
-          });
-          var maxModelVal = (sortedModels.length && metricVal(sortedModels[0], statsMetric) > 0)
-            ? metricVal(sortedModels[0], statsMetric)
-            : 1;
+        var providersHtml = (Array.isArray(d.topProviders) && d.topProviders.length > 0)
+          ? '<div class="stat-subhead"><span class="sub-head-l">' + L.statsTopProviders + ' <i class="info" data-tip="' + esc(L.tipTopProviders) + '">i</i></span></div>' +
+            '<div class="prov-strip">' +
+              d.topProviders.map(function (p) {
+                var pShare = Math.round(p.requestSharePct != null ? p.requestSharePct : 0);
+                var pTip = p.provider + ': ' + p.requests + ' req · ' + fmtCompact(p.tokens) + ' tok · ' + fmtUsd(p.spend);
+                return '<span class="prov-chip" data-tip="' + esc(pTip) + '"><b>' + esc(p.provider) + '</b> · ' + fmtCompact(p.requests) + ' (' + pShare + '%)</span>';
+              }).join('') +
+            '</div>'
+          : '';
 
-          var modelsHtml = sortedModels.length
-            ? '<div class="stat-subhead"><span>' + L.statsTopModels + '</span>' + metricBar + '</div>' +
-              '<div class="model-list">' +
-                sortedModels.map(function (m) {
-                  var mv = metricVal(m, statsMetric);
-                  var pct = mv > 0 ? Math.max(4, Math.min(100, Math.round((mv / maxModelVal) * 100))) : 0;
-                  var share = Math.round(m.requestSharePct != null ? m.requestSharePct : 0);
-                  var meta = '';
-                  if (statsMetric === 'usd') {
-                    meta = fmtUsd(m.spend) + ' · ' + fmtCompact(m.requests) + ' (' + share + '%) · ' + fmtCompact(m.tokens) + ' tok';
-                  } else if (statsMetric === 'tokens') {
-                    meta = fmtCompact(m.tokens) + ' tok · ' + fmtCompact(m.requests) + ' (' + share + '%)' + (m.spend > 0 ? ' · ' + fmtUsd(m.spend) : '');
-                  } else {
-                    meta = fmtCompact(m.requests) + ' (' + share + '%) · ' + fmtCompact(m.tokens) + ' tok' + (m.spend > 0 ? ' · ' + fmtUsd(m.spend) : '');
-                  }
-                  var tip = m.model + (m.provider ? ' (' + m.provider + ')' : '') +
-                    '\nRequests: ' + m.requests + ' (' + (m.requestSharePct != null ? m.requestSharePct : share) + '%)' +
-                    '\nTokens: ' + fmtCompact(m.tokens) + ' (in ' + fmtCompact(m.promptTokens || 0) + ' / out ' + fmtCompact(m.completionTokens || 0) +
-                    (m.cachedTokens > 0 ? ' / cache ' + fmtCompact(m.cachedTokens) : '') +
-                    (m.reasoningTokens > 0 ? ' / reas ' + fmtCompact(m.reasoningTokens) : '') + ')' +
-                    '\nSpend: ' + fmtUsd(m.spend);
-                  return '' +
-                    '<div class="model-row" data-tip="' + esc(tip) + '">' +
-                      '<div class="model-top">' +
-                        '<span class="model-name">' + esc(m.model) + '</span>' +
-                        '<span class="model-meta">' + meta + '</span>' +
-                      '</div>' +
-                      '<div class="model-bar"><div class="model-fill" style="width:' + pct + '%"></div></div>' +
-                    '</div>';
-                }).join('') +
-              '</div>'
-            : '<div class="stat-hint">' + esc(L.statsNoActivity) + '</div>';
-
-          var providersHtml = (Array.isArray(d.topProviders) && d.topProviders.length > 0)
-            ? '<div class="stat-subhead"><span>' + L.statsTopProviders + '</span></div>' +
-              '<div class="prov-strip">' +
-                d.topProviders.map(function (p) {
-                  var pShare = Math.round(p.requestSharePct != null ? p.requestSharePct : 0);
-                  var pTip = p.provider + ': ' + p.requests + ' req · ' + fmtCompact(p.tokens) + ' tok · ' + fmtUsd(p.spend);
-                  return '<span class="prov-chip" data-tip="' + esc(pTip) + '"><b>' + esc(p.provider) + '</b> · ' + fmtCompact(p.requests) + ' (' + pShare + '%)</span>';
-                }).join('') +
-              '</div>'
-            : '';
-
-          tier2Body = mgmtControls +
-            rateNote +
-            '<div class="stat-grid2">' +
-              '<div class="stat-tile"><div class="stat-lbl">' + L.statsRequests + '</div><div class="stat-val tnum">' + fmtCompact(d.totalRequests) + '</div><div class="stat-sub">' + esc(reqSub) + '</div></div>' +
-              '<div class="stat-tile"><div class="stat-lbl">' + L.statsTokens + '</div><div class="stat-val tnum">' + fmtCompact(d.totalTokens) + '</div><div class="stat-sub">' + esc(tokSub) + '</div></div>' +
-              '<div class="stat-tile"><div class="stat-lbl">' + L.statsActiveDays + '</div><div class="stat-val tnum">' + (d.activeDays || 0) + ' / 30d</div><div class="stat-sub">' + esc(actSub) + '</div></div>' +
-              '<div class="stat-tile"><div class="stat-lbl">' + L.statsBalance + '</div><div class="stat-val tnum">' + balVal + '</div><div class="stat-sub">' + esc(balSub) + '</div></div>' +
-            '</div>' +
-            tokStrip +
-            modelsHtml +
-            providersHtml +
-            renderDailyChart(d.dailySeries, statsMetric);
-        } else {
-          tier2Body = mgmtControls + '<div class="stat-hint">' + esc((an && an.error) || L.loading) + '</div>';
-        }
+        tier2Body = '' +
+          rateNote +
+          '<div class="stat-grid2">' +
+            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsRequests + '</span><i class="info" data-tip="' + esc(L.tipRequests30d) + '">i</i></div><div class="stat-val tnum">' + fmtCompact(d.totalRequests) + '</div><div class="stat-sub">' + esc(reqSub) + '</div></div>' +
+            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsTokens + '</span><i class="info" data-tip="' + esc(L.tipTokens30d) + '">i</i></div><div class="stat-val tnum">' + fmtCompact(d.totalTokens) + '</div><div class="stat-sub">' + esc(tokSub) + '</div></div>' +
+            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsActiveDays + '</span><i class="info" data-tip="' + esc(L.tipActiveDays) + '">i</i></div><div class="stat-val tnum">' + fmt(L.activeDaysTpl, { n: d.activeDays || 0 }) + '</div><div class="stat-sub">' + esc(actSub) + '</div></div>' +
+            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsBalance + '</span><i class="info" data-tip="' + esc(L.tipBalance) + '">i</i></div><div class="stat-val tnum">' + balVal + '</div><div class="stat-sub">' + esc(balSub) + '</div></div>' +
+          '</div>' +
+          tokStrip +
+          modelsHtml +
+          providersHtml +
+          renderDailyChart(d.dailySeries, statsMetric);
+      } else {
+        tier2Body = '<div class="stat-hint">' + esc((an && an.error) || L.loading) + '</div>';
       }
 
       return '' +
@@ -1243,10 +1424,81 @@
           '<div class="sect-body">' +
             tier1 +
             '<div class="mgmt-box">' +
-              '<div class="stat-subhead" style="margin-top:0"><span>' + L.statsTier2 + '</span>' +
-                '<span class="key-status ' + (hasMgmt ? 'set' : '') + '">' + (hasMgmt ? L.mgmtKeySet : L.mgmtKeyUnset) + '</span>' +
-              '</div>' +
+              '<div class="stat-subhead" style="margin-top:0"><span>' + L.statsTier2 + '</span></div>' +
               tier2Body +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function renderApiKeysSection(q) {
+      var hasApi = !!(q && q.hasKey);
+      var hasMgmt = !!(q && q.hasMgmtKey);
+      var apiPill = hasApi ? (q.keyFromTxt ? L.keySetTxt : L.keySet) : L.keyUnset;
+      var mgmtPill = hasMgmt ? L.mgmtKeySet : L.mgmtKeyUnset;
+
+      var apiBody = hasApi
+        ? (revealedKey
+            ? '<div class="key-input-wrap"><input id="keyReveal" type="text" readonly value="' + esc(revealedKey) + '" />' +
+                '<button class="icon-btn" id="copyKey" title="' + L.copyKey + '">📋</button></div>' +
+              '<div class="cfg-note">' + L.keyHidden + ' (30s)</div>'
+            : pinSetup
+              ? '<div class="key-input-wrap"><input id="pin1" type="password" placeholder="' + L.pinPrompt + '" /></div>' +
+                '<div class="key-input-wrap" style="margin-top:6px"><input id="pin2" type="password" placeholder="' + L.pinConfirm + '" /></div>' +
+                (pinErr ? '<div class="err">' + esc(pinErr) + '</div>' : '') +
+                '<div style="display:flex;gap:6px;margin-top:6px">' +
+                  '<button class="full-btn" id="savePin" style="margin-top:0;flex:1">' + L.pinSave + '</button>' +
+                  '<button class="full-btn" id="cancelPin" style="margin-top:0;flex:1">' + L.cancel + '</button>' +
+                '</div>'
+              : pinAsk
+                ? '<div class="key-input-wrap"><input id="pinAsk" type="password" placeholder="' + L.pinPrompt + '" /></div>' +
+                  (pinErr ? '<div class="err">' + esc(pinErr) + '</div>' : '') +
+                  '<div style="display:flex;gap:6px;margin-top:6px">' +
+                    '<button class="full-btn" id="submitPin" style="margin-top:0;flex:1">👁 ' + L.showKey + '</button>' +
+                    '<button class="full-btn" id="cancelPin" style="margin-top:0;flex:1">' + L.cancel + '</button>' +
+                  '</div>'
+                : '<div style="display:flex;gap:6px">' +
+                    '<button class="full-btn" id="showKey" style="margin-top:0;flex:1">👁 ' + L.showKey + '</button>' +
+                    '<button class="full-btn" id="removeKey" style="margin-top:0;flex:1;color:var(--orca-destructive,#e06c6c)">' + L.removeKey + '</button>' +
+                  '</div>')
+        : '<div class="key-input-wrap">' +
+            '<input id="keyInput" type="password" placeholder="sk-or-v1-…" value="' + esc(keyDraft) + '" />' +
+          '</div>' +
+          '<button class="full-btn" id="saveKey" style="margin-top:6px">' + L.saveKey + '</button>';
+
+      var mgmtBody = (!hasMgmt || mgmtEditing)
+        ? '<div class="key-input-wrap">' +
+            '<input id="mgmtKeyInput" type="password" placeholder="' + esc(L.mgmtKeyPlaceholder) + '" value="' + esc(mgmtDraft) + '" />' +
+            '<button class="mini-btn" id="saveMgmtKey">' + L.mgmtKeySave + '</button>' +
+            (mgmtEditing ? '<button class="mini-btn" id="cancelMgmtKey">' + L.cancel + '</button>' : '') +
+          '</div>' +
+          '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>'
+        : '<div style="display:flex;gap:6px">' +
+            '<button class="full-btn" id="replaceMgmtKey" style="margin-top:0;flex:1">' + L.mgmtKeyReplace + '</button>' +
+            '<button class="full-btn" id="clearMgmtKey" style="margin-top:0;flex:1;color:var(--orca-destructive,#e06c6c)">' + L.mgmtKeyClear + '</button>' +
+          '</div>' +
+          '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>';
+
+      return '' +
+        '<div class="sect ' + (sectOpen.key ? 'open' : '') + '" data-sect="key">' +
+          '<div class="sect-head" data-sect-head="key"><span>' + L.keyTitle + '</span>' +
+            '<span class="head-right">' +
+              '<span class="key-status ' + (hasApi ? 'set' : '') + '">' + (hasApi ? L.apiBadgeSet : L.apiBadgeUnset) + '</span>' +
+              '<span class="key-status ' + (hasMgmt ? 'set' : '') + '">' + (hasMgmt ? L.mgmtBadgeSet : L.mgmtBadgeUnset) + '</span>' +
+              '<span class="chev">▶</span>' +
+            '</span>' +
+          '</div>' +
+          '<div class="sect-body">' +
+            '<div class="sub-head"><span>' + L.apiKeySub + '</span>' +
+              '<span class="key-status ' + (hasApi ? 'set' : '') + '">' + apiPill + '</span>' +
+            '</div>' +
+            apiBody +
+            '<div class="sub-sep"></div>' +
+            '<div id="mgmtKeySection">' +
+              '<div class="sub-head"><span>' + L.mgmtKeyTitle + '</span>' +
+                '<span class="key-status ' + (hasMgmt ? 'set' : '') + '">' + mgmtPill + '</span>' +
+              '</div>' +
+              mgmtBody +
             '</div>' +
           '</div>' +
         '</div>';
@@ -1264,11 +1516,12 @@
       var needsSync = !!(q._installedPath && ((botsTotal > 0 && botsInstalled < botsTotal) || !ocOk));
 
       return '' +
-        '<div class="sect ' + (sectOpen.install ? 'open' : '') + '" data-sect="install">' +
-          '<div class="sect-head" data-sect-head="install"><span>' + L.installTitle + ' <i class="info" data-tip="' + esc(L.skillInfo) + '">i</i></span>' +
+        '<div class="sect ' + (sectOpen.skill ? 'open' : '') + '" data-sect="skill">' +
+          '<div class="sect-head" data-sect-head="skill"><span>' + L.installTitle + ' <i class="info" data-tip="' + esc(L.skillInfo) + '">i</i></span>' +
             '<span class="head-right">' + (q._installedPath ? '<span class="ok-badge">✓ ' + L.installedBadge + '</span>' : '') +
             '<span class="chev">▶</span></span></div>' +
           '<div class="sect-body">' +
+            '<div class="sub-head"><span>' + L.skillInstallSub + '</span></div>' +
             (targets.length
               ? '<div class="skill-targets" data-tip="' + esc(tipLines) + '">' +
                   '<span class="target-chip ' + (botsTotal > 0 && botsInstalled === botsTotal ? 'ok' : '') + '">' + fmt(L.skillBots, { i: botsInstalled, t: botsTotal }) + '</span>' +
@@ -1279,6 +1532,10 @@
             (needsSync ? '<button class="full-btn" id="syncSkillBtn" style="margin-top:0">' + L.reinstallAll + '</button>' : '') +
             '<div class="cfg-note" id="installStatus">' + (q._installedPath ? fmt(L.installPath, { path: q._installedPath }) : '') + '</div>' +
             (q._installedPath ? '<button class="full-btn" id="uninstallSkillBtn" style="margin-top:6px;color:var(--orca-destructive,#e06c6c)">' + L.uninstallSkill + '</button>' : '') +
+            '<div class="sub-sep"></div>' +
+            '<div class="sub-head"><span class="sub-head-l">' + L.skillConfigTitle + ' <i class="info" data-tip="' + esc(L.cfgInfo) + '">i</i></span></div>' +
+            skillCfgFields() +
+            '<button class="save-btn" id="saveSkillConfig" disabled>' + L.saveSkillConfig + '</button>' +
           '</div>' +
         '</div>';
     }
@@ -1340,36 +1597,57 @@
         '</div>';
 
       const errBlock = (!q.ok && q.error) ? '<div class="err">' + q.error + '</div>' : '';
-      const keyStatus = q.hasKey ? (q.keyFromTxt ? L.keySetTxt : L.keySet) : L.keyUnset;
 
-      // --- Settings modal (thresholds only) ---
+      // --- Settings modal (redesigned 3-zone visual thresholds editor) ---
+      const maxLim = (q.limit && q.limit > 0) ? q.limit : 1000;
+      const dEco = Math.max(0, Math.min(maxLim - 10, parseInt(q._draftEco, 10) || 150));
+      const dTurbo = Math.max(dEco + 10, Math.min(maxLim, parseInt(q._draftTurbo, 10) || 400));
+      const ecoPct = Math.max(0, Math.min(100, (dEco / maxLim) * 100));
+      const balPct = Math.max(0, Math.min(100 - ecoPct, ((dTurbo - dEco) / maxLim) * 100));
+      const turboPct = Math.max(0, 100 - ecoPct - balPct);
       const settingsModal = settingsOpen ? ('' +
         '<div class="modal-bg" id="modalBg">' +
           '<div class="modal">' +
-            '<div class="modal-head"><span>' + L.settingsTitle + '</span>' +
+            '<div class="modal-head"><span>' + L.thresholdsTitle + '</span>' +
               '<button class="icon-btn" id="modalClose" title="' + L.close + '">✕</button></div>' +
-            '<div class="thr-row">' +
-              '<span class="dot" style="background:' + COLORS.turbo + '"></span>' +
-              '<div class="thr-left"><span class="thr-name">' + modeLabel('turbo') + ' <i class="info" data-tip-mode="turbo">i</i></span></div>' +
-              '<div class="thr-ctl"><span class="range">&gt;</span>' +
-                '<input id="inTurbo" class="tnum" inputmode="numeric" value="' + q._draftTurbo + '" /></div>' +
-            '</div>' +
-            '<div class="thr-row">' +
-              '<span class="dot" style="background:' + COLORS.balance + '"></span>' +
-              '<div class="thr-left"><span class="thr-name">' + modeLabel('balance') + ' <i class="info" data-tip-mode="balance">i</i></span></div>' +
-              '<div class="thr-ctl">' +
-                '<input id="inBalMin" class="tnum" inputmode="numeric" value="' + q._draftEco + '" data-tip="' + esc(L.balMin) + '" />' +
-                '<span class="range">–</span>' +
-                '<input id="inBalMax" class="tnum" inputmode="numeric" value="' + q._draftTurbo + '" data-tip="' + esc(L.balMax) + '" />' +
+            '<div class="thr-bar-wrap">' +
+              '<div class="thr-bar">' +
+                '<div class="thr-seg eco" id="thrSegEco" style="width:' + ecoPct.toFixed(1) + '%"></div>' +
+                '<div class="thr-seg bal" id="thrSegBal" style="width:' + balPct.toFixed(1) + '%"></div>' +
+                '<div class="thr-seg turbo" id="thrSegTurbo" style="width:' + turboPct.toFixed(1) + '%"></div>' +
+              '</div>' +
+              '<div class="thr-bar-ticks">' +
+                '<span>0</span>' +
+                '<span id="thrTickEco">' + dEco + '</span>' +
+                '<span id="thrTickTurbo">' + dTurbo + '</span>' +
+                '<span>' + maxLim + ' rpd</span>' +
               '</div>' +
             '</div>' +
-            '<div class="thr-row">' +
-              '<span class="dot" style="background:' + COLORS.eco + '"></span>' +
-              '<div class="thr-left"><span class="thr-name">' + modeLabel('eco') + ' <i class="info" data-tip-mode="eco">i</i></span></div>' +
-              '<div class="thr-ctl"><span class="range">&lt;</span>' +
-                '<input id="inEco" class="tnum" inputmode="numeric" value="' + q._draftEco + '" /></div>' +
+            '<div class="thr-ctrl">' +
+              '<div class="thr-ctrl-head">' +
+                '<span class="thr-ctrl-title"><span class="thr-dot-pair"><span class="dot" style="background:' + COLORS.eco + '"></span><span class="dot" style="background:' + COLORS.balance + '"></span></span>' + L.thrEcoBound + '</span>' +
+                '<span class="thr-num-wrap"><input id="inEco" type="number" min="10" max="' + (maxLim - 20) + '" value="' + q._draftEco + '" /><span class="unit">rpd</span></span>' +
+              '</div>' +
+              '<input id="slEco" class="thr-slider eco-sl" type="range" min="10" max="' + (maxLim - 20) + '" step="5" value="' + dEco + '" />' +
+              '<div class="thr-cap">' + esc(L.thrEcoCap) + '</div>' +
             '</div>' +
-            '<button class="save-btn" id="saveThr" disabled>' + L.saveThresholds + '</button>' +
+            '<div class="thr-ctrl">' +
+              '<div class="thr-ctrl-head">' +
+                '<span class="thr-ctrl-title"><span class="thr-dot-pair"><span class="dot" style="background:' + COLORS.balance + '"></span><span class="dot" style="background:' + COLORS.turbo + '"></span></span>' + L.thrTurboBound + '</span>' +
+                '<span class="thr-num-wrap"><input id="inTurbo" type="number" min="20" max="' + (maxLim - 10) + '" value="' + q._draftTurbo + '" /><span class="unit">rpd</span></span>' +
+              '</div>' +
+              '<input id="slTurbo" class="thr-slider turbo-sl" type="range" min="20" max="' + (maxLim - 10) + '" step="5" value="' + dTurbo + '" />' +
+              '<div class="thr-cap">' + esc(L.thrTurboCap) + '</div>' +
+            '</div>' +
+            '<div class="thr-zones">' +
+              '<div class="thr-zone-row"><span class="dot" style="background:' + COLORS.turbo + '"></span><span class="thr-zone-name">' + modeLabel('turbo') + '</span><span class="thr-zone-range" id="thrRangeTurbo">&gt; ' + dTurbo + ' rpd</span><span class="thr-zone-desc">— ' + esc(L.thrZoneTurboDesc) + '</span></div>' +
+              '<div class="thr-zone-row"><span class="dot" style="background:' + COLORS.balance + '"></span><span class="thr-zone-name">' + modeLabel('balance') + '</span><span class="thr-zone-range" id="thrRangeBal">' + dEco + '–' + dTurbo + ' rpd</span><span class="thr-zone-desc">— ' + esc(L.thrZoneBalDesc) + '</span></div>' +
+              '<div class="thr-zone-row"><span class="dot" style="background:' + COLORS.eco + '"></span><span class="thr-zone-name">' + modeLabel('eco') + '</span><span class="thr-zone-range" id="thrRangeEco">&lt; ' + dEco + ' rpd</span><span class="thr-zone-desc">— ' + esc(L.thrZoneEcoDesc) + '</span></div>' +
+            '</div>' +
+            '<div class="modal-foot">' +
+              '<button class="full-btn" id="resetThr">' + L.resetDefaults + '</button>' +
+              '<button class="save-btn" id="saveThr" disabled>' + L.saveThresholds + '</button>' +
+            '</div>' +
           '</div>' +
         '</div>') : '';
 
@@ -1411,59 +1689,16 @@
           '</div>' +
         '</div>' +
 
-        // Statistics section (collapsible)
+        // 1. Statistics section (collapsible)
         renderStatsSection(q) +
 
-        // API key section (collapsible)
-        '<div class="sect ' + (sectOpen.key ? 'open' : '') + '" data-sect="key">' +
-          '<div class="sect-head" data-sect-head="key"><span>' + L.keyTitle + '</span>' +
-            '<span class="head-right">' + (q.hasKey ? '<span class="key-status set">' + keyStatus + '</span>' : '<span class="key-status">' + keyStatus + '</span>') +
-            '<span class="chev">▶</span></span></div>' +
-          '<div class="sect-body">' +
-            (q.hasKey
-              ? (revealedKey
-                  ? '<div class="key-input-wrap"><input id="keyReveal" type="text" readonly value="' + esc(revealedKey) + '" />' +
-                      '<button class="icon-btn" id="copyKey" title="' + L.copyKey + '">📋</button></div>' +
-                    '<div class="cfg-note">' + L.keyHidden + ' (30s)</div>'
-                  : pinSetup
-                    ? '<div class="key-input-wrap"><input id="pin1" type="password" placeholder="' + L.pinPrompt + '" /></div>' +
-                      '<div class="key-input-wrap" style="margin-top:6px"><input id="pin2" type="password" placeholder="' + L.pinConfirm + '" /></div>' +
-                      (pinErr ? '<div class="err">' + esc(pinErr) + '</div>' : '') +
-                      '<div style="display:flex;gap:6px;margin-top:6px">' +
-                        '<button class="full-btn" id="savePin" style="margin-top:0;flex:1">' + L.pinSave + '</button>' +
-                        '<button class="full-btn" id="cancelPin" style="margin-top:0;flex:1">' + L.cancel + '</button>' +
-                      '</div>'
-                    : pinAsk
-                      ? '<div class="key-input-wrap"><input id="pinAsk" type="password" placeholder="' + L.pinPrompt + '" /></div>' +
-                        (pinErr ? '<div class="err">' + esc(pinErr) + '</div>' : '') +
-                        '<div style="display:flex;gap:6px;margin-top:6px">' +
-                          '<button class="full-btn" id="submitPin" style="margin-top:0;flex:1">👁 ' + L.showKey + '</button>' +
-                          '<button class="full-btn" id="cancelPin" style="margin-top:0;flex:1">' + L.cancel + '</button>' +
-                        '</div>'
-                      : '<div style="display:flex;gap:6px">' +
-                          '<button class="full-btn" id="showKey" style="margin-top:0;flex:1">👁 ' + L.showKey + '</button>' +
-                          '<button class="full-btn" id="removeKey" style="margin-top:0;flex:1;color:var(--orca-destructive,#e06c6c)">' + L.removeKey + '</button>' +
-                        '</div>')
-              : '<div class="key-input-wrap">' +
-                  '<input id="keyInput" type="password" placeholder="sk-or-v1-…" value="' + keyDraft + '" />' +
-                '</div>' +
-                '<button class="full-btn" id="saveKey" style="margin-top:6px">' + L.saveKey + '</button>') +
-          '</div>' +
-        '</div>' +
+        // 2. API keys section (collapsible: API key + Management key)
+        renderApiKeysSection(q) +
 
-        // Skill config section (collapsible)
-        '<div class="sect ' + (sectOpen.cfg ? 'open' : '') + '" data-sect="cfg">' +
-          '<div class="sect-head" data-sect-head="cfg"><span>' + L.skillConfigTitle + ' <i class="info" data-tip="' + esc(L.cfgInfo) + '">i</i></span><span class="chev">▶</span></div>' +
-          '<div class="sect-body">' +
-            skillCfgFields() +
-            '<button class="save-btn" id="saveSkillConfig" disabled>' + L.saveSkillConfig + '</button>' +
-          '</div>' +
-        '</div>' +
-
-        // Install section (collapsible)
+        // 3. Skill section (collapsible: installation & targets + config.json)
         renderSkillSection(q) +
 
-        // Logs section (collapsible)
+        // 4. Logs section (collapsible)
         '<div class="sect ' + (sectOpen.logs ? 'open' : '') + '" data-sect="logs">' +
           '<div class="sect-head" data-sect-head="logs"><span>' + L.logsTitle + '</span>' +
             '<span class="head-right">' +
@@ -1483,15 +1718,14 @@
       if (sectOpen.logs) { var lv = document.getElementById('logview'); if (lv) lv.scrollTop = lv.scrollHeight; }
     }
 
-    // Пороги: min=ecoBelow, max=turboAbove. Валидно: 0 <= min < max.
+    // Thresholds: min=ecoBelow, max=turboAbove. Valid: 0 <= min < max.
     function thresholdsValid() {
       const t = parseInt(state._draftTurbo, 10);
       const e = parseInt(state._draftEco, 10);
       const tBad = Number.isNaN(t) || t < 0;
       const eBad = Number.isNaN(e) || e < 0;
       const orderBad = !tBad && !eBad && !(e < t);
-      [['inTurbo', tBad || orderBad], ['inBalMax', tBad || orderBad],
-       ['inEco', eBad || orderBad], ['inBalMin', eBad || orderBad]].forEach(function (pair) {
+      [['inTurbo', tBad || orderBad], ['inEco', eBad || orderBad]].forEach(function (pair) {
         const el = document.getElementById(pair[0]);
         if (el) el.classList.toggle('invalid', !!pair[1]);
       });
@@ -1510,13 +1744,54 @@
       btn.textContent = L.saveThresholds;
     }
 
-    function syncThresholdInputs(source) {
-      const t = document.getElementById('inTurbo');
-      const e = document.getElementById('inEco');
-      const bMin = document.getElementById('inBalMin');
-      const bMax = document.getElementById('inBalMax');
-      if (source === 'turbo') { if (bMax) bMax.value = state._draftTurbo; }
-      else { if (bMin) bMin.value = state._draftEco; }
+    function syncThresholdUI(source, val) {
+      const maxLim = (state && state.limit && state.limit > 0) ? state.limit : 1000;
+      const gap = 10;
+      let e = parseInt(state._draftEco, 10);
+      let t = parseInt(state._draftTurbo, 10);
+      if (Number.isNaN(e)) e = 0;
+      if (Number.isNaN(t)) t = gap;
+      if (source === 'eco') {
+        e = Math.max(0, Math.min(maxLim - gap, val));
+        if (e > t - gap) t = Math.min(maxLim, e + gap);
+      } else {
+        t = Math.max(gap, Math.min(maxLim, val));
+        if (t < e + gap) e = Math.max(0, t - gap);
+      }
+      state._draftEco = String(e);
+      state._draftTurbo = String(t);
+
+      const inE = document.getElementById('inEco');
+      const slE = document.getElementById('slEco');
+      const inT = document.getElementById('inTurbo');
+      const slT = document.getElementById('slTurbo');
+      if (inE && document.activeElement !== inE) inE.value = String(e);
+      if (slE) slE.value = String(e);
+      if (inT && document.activeElement !== inT) inT.value = String(t);
+      if (slT) slT.value = String(t);
+
+      const ecoPct = Math.max(0, Math.min(100, (e / maxLim) * 100));
+      const balPct = Math.max(0, Math.min(100 - ecoPct, ((t - e) / maxLim) * 100));
+      const turboPct = Math.max(0, 100 - ecoPct - balPct);
+      const segE = document.getElementById('thrSegEco');
+      const segB = document.getElementById('thrSegBal');
+      const segT = document.getElementById('thrSegTurbo');
+      if (segE) segE.style.width = ecoPct.toFixed(1) + '%';
+      if (segB) segB.style.width = balPct.toFixed(1) + '%';
+      if (segT) segT.style.width = turboPct.toFixed(1) + '%';
+
+      const tkE = document.getElementById('thrTickEco');
+      const tkT = document.getElementById('thrTickTurbo');
+      if (tkE) tkE.textContent = String(e);
+      if (tkT) tkT.textContent = String(t);
+
+      const rgT = document.getElementById('thrRangeTurbo');
+      const rgB = document.getElementById('thrRangeBal');
+      const rgE = document.getElementById('thrRangeEco');
+      if (rgT) rgT.innerHTML = '&gt; ' + t + ' rpd';
+      if (rgB) rgB.textContent = e + '–' + t + ' rpd';
+      if (rgE) rgE.innerHTML = '&lt; ' + e + ' rpd';
+
       updateSaveState();
     }
 
@@ -1613,15 +1888,33 @@
         }
       });
 
-      // two-way синхронизация порогов (inputs exist only while the modal is open)
+      // two-way sync for thresholds sliders & number inputs
       const inT = document.getElementById('inTurbo');
+      const slT = document.getElementById('slTurbo');
       const inE = document.getElementById('inEco');
-      const bMin = document.getElementById('inBalMin');
-      const bMax = document.getElementById('inBalMax');
-      if (inT) inT.oninput = function () { state._draftTurbo = inT.value; syncThresholdInputs('turbo'); };
-      if (bMax) bMax.oninput = function () { state._draftTurbo = bMax.value; if (inT) inT.value = bMax.value; updateSaveState(); };
-      if (inE) inE.oninput = function () { state._draftEco = inE.value; syncThresholdInputs('eco'); };
-      if (bMin) bMin.oninput = function () { state._draftEco = bMin.value; if (inE) inE.value = bMin.value; updateSaveState(); };
+      const slE = document.getElementById('slEco');
+      if (slE) slE.oninput = function () { syncThresholdUI('eco', parseInt(slE.value, 10) || 0); };
+      if (inE) inE.oninput = function () {
+        state._draftEco = inE.value;
+        const v = parseInt(inE.value, 10);
+        if (!Number.isNaN(v)) syncThresholdUI('eco', v);
+        else updateSaveState();
+      };
+      if (slT) slT.oninput = function () { syncThresholdUI('turbo', parseInt(slT.value, 10) || 0); };
+      if (inT) inT.oninput = function () {
+        state._draftTurbo = inT.value;
+        const v = parseInt(inT.value, 10);
+        if (!Number.isNaN(v)) syncThresholdUI('turbo', v);
+        else updateSaveState();
+      };
+
+      var resetThrBtn = document.getElementById('resetThr');
+      if (resetThrBtn) resetThrBtn.onclick = function () {
+        state._draftEco = '150';
+        state._draftTurbo = '400';
+        syncThresholdUI('eco', 150);
+        syncThresholdUI('turbo', 400);
+      };
 
       var saveThrBtn = document.getElementById('saveThr');
       if (saveThrBtn) saveThrBtn.onclick = async function () {
@@ -1775,6 +2068,22 @@
           render();
         }
       };
+
+      function jumpToMgmtInput(editMode) {
+        sectOpen.key = true;
+        if (editMode) { mgmtEditing = true; mgmtDraft = ''; }
+        render();
+        setTimeout(function () {
+          var sec = document.getElementById('mgmtKeySection');
+          if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          var inp = document.getElementById('mgmtKeyInput');
+          if (inp) inp.focus();
+        }, 30);
+      }
+      var jumpAdd = document.getElementById('jumpAddMgmtKey');
+      if (jumpAdd) jumpAdd.onclick = function () { jumpToMgmtInput(false); };
+      var jumpRep = document.getElementById('jumpReplaceMgmtKey');
+      if (jumpRep) jumpRep.onclick = function () { jumpToMgmtInput(true); };
 
       var mki = document.getElementById('mgmtKeyInput');
       if (mki) mki.oninput = function () { mgmtDraft = mki.value; };

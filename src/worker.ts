@@ -806,9 +806,13 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       }
 
-      if (activityRes.status === 403 || activityRes.status === 401) {
-        rec('warn', `analytics HTTP ${activityRes.status}: management/provisioning key required`)
-        return { ok: false, status: 'forbidden', hasMgmtKey: true, data: null, error: `OpenRouter ${activityRes.status}` }
+      if (activityRes.status === 401) {
+        rec('warn', 'analytics HTTP 401: management key invalid, expired, or revoked')
+        return { ok: false, status: 'unauthorized', hasMgmtKey: true, data: null, error: 'OpenRouter 401' }
+      }
+      if (activityRes.status === 403) {
+        rec('warn', 'analytics HTTP 403: management key required')
+        return { ok: false, status: 'forbidden', hasMgmtKey: true, data: null, error: 'OpenRouter 403' }
       }
 
       if (!activityRes.ok) {

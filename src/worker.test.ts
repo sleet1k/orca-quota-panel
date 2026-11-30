@@ -37,7 +37,7 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
   const origFetch = globalThis.fetch
   const origKey = process.env.OPENROUTER_API_KEY
   let fetchCalls = 0
-  let mode: 'ok' | '403' | '429' | 'credits403' = 'ok'
+  let mode: 'ok' | '401' | '403' | '429' | 'credits403' = 'ok'
   process.env.OPENROUTER_API_KEY = 'sk-or-v1-test-regular'
 
   globalThis.fetch = (async (url: string | URL) => {
@@ -56,6 +56,9 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
           is_free_tier: false
         }
       }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    if (mode === '401') {
+      return new Response('Unauthorized', { status: 401 })
     }
     if (mode === '403') {
       return new Response('Forbidden', { status: 403 })
@@ -139,6 +142,12 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
     const anCached = await worker.request('quota.getAnalytics', {})
     assert.equal(anCached.cached, true)
     assert.equal(fetchCalls, callsBeforeCache)
+
+    // 401 handling.
+    mode = '401'
+    const an401 = await worker.request('quota.getAnalytics', { force: true })
+    assert.equal(an401.ok, false)
+    assert.equal(an401.status, 'unauthorized')
 
     // 403 handling.
     mode = '403'

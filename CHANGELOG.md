@@ -4,6 +4,20 @@ All notable changes to the OpenRouter Quota Panel are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-11-30
+
+### Added
+- **Detailed Statistics tooltips**: added `ⓘ` info icons with localized EN/RU/ZH tooltips on every KPI tile (Rate, Burn, Safe pace, Forecast, Requests, Tokens, Active days, Balance / Spend), token breakdown chips, Top models, Top providers, and the 30-day daily chart.
+- **HTTP `401` vs `403` split** for `quota.getAnalytics`: added `'unauthorized'` to `src/protocol.ts` and `src/worker.ts` (logging invalid/expired/revoked key separately from `403` insufficient permissions), with distinct localized UI callouts, quick jump buttons to **API keys**, and unit test coverage in `src/worker.test.ts`.
+
+### Changed
+- **Unified 4-section panel layout** (`Statistics`, `API keys`, `Skill`, `Logs`):
+  - Merged API Key and Management Key into a single collapsible **API keys** section with `API ●` / `Mgmt ●` header status badges, removing duplicate Management Key controls from **Statistics** (replaced with a compact inline callout + quick jump button when unset or `401`/`403`).
+  - Merged Skill installation/target status and `config.json` into a single collapsible **Skill** section (preserving the `✓ Installed` header badge).
+- **Redesigned Mode Thresholds modal**: replaced the 4-input matrix with a live 3-zone proportional bar, two boundary sliders + number inputs (**Eco / Balance** and **Balance / Turbo** with smooth min-gap enforcement), a 3-zone summary list, and a **Reset defaults** (`150 / 400`) + **Save thresholds** footer.
+- **Localized Statistics units**: native RU/ZH units for ETA (`~2ч 36м`, `~2小时 36分`) and active days (`8 / 30 дн`, `8 / 30 天`), and clearer Forecast subtext (`until empty` / `до исчерпания` / `耗尽倒计时`).
+- Regenerated dark-theme screenshots (`assets/preview-{en,ru,zh}.png`) and updated `README.md`, `README.ru.md`, `README.zh.md`, and `CHANGELOG.md`.
+
 ## [1.2.0] - 2026-11-28
 
 ### Added

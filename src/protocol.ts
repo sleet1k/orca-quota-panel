@@ -211,7 +211,7 @@ declare module 'orca' {
       input: { force?: boolean }
       output: {
         ok: boolean
-        status: 'ok' | 'no-key' | 'forbidden' | 'rate-limited' | 'error'
+        status: 'ok' | 'no-key' | 'unauthorized' | 'forbidden' | 'rate-limited' | 'error'
         hasMgmtKey: boolean
         cached?: boolean
         retryAfterSec?: number
