@@ -14,13 +14,9 @@ A right-sidebar panel for [Orca](https://orca.com) that keeps an eye on your fre
   (hover to see the reset time in **your local timezone**).
 - **Three modes + Auto** — **Turbo**, **Balance**, and **Eco**, plus **Auto** which picks a mode
   from your remaining quota thresholds. The header also shows the current version badge (`v1.2.0`).
-- **Statistics (Tier 1 + Tier 2)** — collapsible **Statistics** section with manual refresh:
-  - **Tier 1 (out of the box)** — Today / Week / Month / Total USD spend and key limit/remaining,
-    extracted from the existing `/api/v1/key` response with zero extra requests.
-  - **Tier 2 (optional Management Key)** — store a separate read-only OpenRouter Management Key
-    (encrypted at rest via AES-256-GCM, never exported to `key.txt`) to view account balance,
-    30-day spend, requests & tokens, Top-5 models breakdown, and a 30-day daily spend SVG sparkline
-    (5-minute cache + HTTP 429 backoff, graceful `403` hint if a regular key is pasted).
+- **Statistics (Tier 1 + Tier 2)** — collapsible **Statistics** section with manual refresh, designed for free-tier (`$0.00`) request & rate monitoring:
+  - **Tier 1 (out of the box, no Management Key needed)** — live **Rate** (`req/min`, `req/s`, utilization bar against `rpmCap`), **Burn (1h)** (`req/h` + today's peak RPM), **Safe pace** (`req/h` until 00:00 UTC reset), and **Forecast** (`~Xh Ym` to 0 / `Lasts to reset` / `Idle`), computed from a rolling 24h sample buffer in plugin storage, plus a compact secondary USD key spend line.
+  - **Tier 2 (optional Management Key)** — paste a standard OpenRouter Management API Key from `openrouter.ai/settings/keys` (Personal Accounts only issue Read/Write keys; `read-only` scope requires an Organization). The plugin enforces a **strict read-only `GET` allowlist** (`/api/v1/activity` and `/api/v1/credits` only), encrypts the key at rest (AES-256-GCM), and never exports it to `key.txt`. Includes a **`Requests | Tokens | USD`** toggle (defaulting to `Requests`), 4 KPI tiles, token breakdown (`Prompt`, `Completion`, `Cached %`, `Reasoning`), Top-8 models (free `$0.00` models rank #1 by requests), Top-5 providers strip, and a 30-day daily SVG bar chart (5-minute cache + HTTP 429 backoff).
 - **Settings modal (mode thresholds)** — click the gear icon in the header to edit the Turbo (`>`),
   Eco (`<`), and Balance (`min – max`) boundaries. Adjacent bounds stay linked and validated
   (`min < max`), and save buttons activate only when there are unsaved changes.

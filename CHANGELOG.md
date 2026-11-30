@@ -7,12 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.2.0] - 2026-11-28
 
 ### Added
-- **Statistics section** (collapsible, EN/RU/ZH) with manual refresh:
-  - **Tier 1** (out of the box): extracts `usage_daily`, `usage_weekly`, `usage_monthly`, `usage`, `limit`, and `limit_remaining` from the existing `GET /api/v1/key` response without extra API calls.
-  - **Tier 2** (optional Management Key): encrypted at-rest (`orMgmtKeyEnc`, AES-256-GCM, never exported to `key.txt`) with inline Save / Replace / Unlink UI, calling `/api/v1/credits` and `/api/v1/activity` with a 5-minute cache, HTTP 429 backoff, and graceful `403` guidance.
-  - Displays account balance, 30-day spend, total requests & tokens, Top-5 models horizontal bars, and a 30-day daily spend SVG sparkline.
+- **Statistics section** (collapsible, EN/RU/ZH) with manual refresh, redesigned for free-tier (`$0.00`) request & rate monitoring:
+  - **Tier 1 (Live rate & pace, no Management Key required)**: persists a 24h rolling buffer of `(ts, used, remaining, limit)` samples in `orca.storage` (resetting on UTC rollover / `used` decrease, capped at 500 entries) and computes `liveRate` (`rpm`, `rps`, `rpmPeak`, `rpmCap`, `rph`, `safeRph`, `etaEmptySec`, `samplesCount`). Displays 4 request/rate KPI tiles (Rate with `rpmCap` utilization bar, Burn 1h + peak RPM, Safe pace until 00:00 UTC, Forecast/ETA) plus a compact secondary USD key spend line.
+  - **Tier 2 (Request-first 30-day analytics)**: optional Management Key encrypted at-rest (`orMgmtKeyEnc`, AES-256-GCM, never exported to `key.txt`) guarded by `mgmtGetOnly` — a strict client-side `GET`-only allowlist permitting only `https://openrouter.ai/api/v1/credits` and `https://openrouter.ai/api/v1/activity` (with honest UI/README guidance that OpenRouter Personal Accounts only issue Read/Write Management Keys).
+  - Adds a **`Requests | Tokens | USD`** metric toggle (defaulting to `Requests`), 4 KPI tiles (Requests with avg/peak, Tokens with cache hit % or in/out, Active days with today's requests, Balance / 30d Spend), a token breakdown strip (`Prompt`, `Completion`, `Cached`, `Reasoning`), Top-8 models sorted and scaled by the active metric (ranking `$0.00` free models #1 by requests), Top-5 providers strip, and a 30-day daily SVG bar chart with per-day tooltips.
 - **Skill target status**: `quota.getSkillStatus` (and `quota.getInstalled`) inspects `~/.orca/bots/*/skills/quota-aware-planning` and `~/.config/opencode/skills/quota-aware-planning`, showing `Bots: X/Y` and `OpenCode` chips with target tooltips and a `Sync all targets` button when any target is missing.
-- Unit tests in `src/worker.test.ts` covering Tier 1 extraction, Tier 2 aggregation, caching, `403`/`429` handling, and skill target status.
+- Unit tests in `src/worker.test.ts` covering `mgmtGetOnly` allowlist enforcement, `liveRate` rolling samples/resets, Tier 1 extraction, Tier 2 request-first aggregation, caching, `403`/`429` handling, and skill target status.
 
 ### Changed
 - Bumped `orca-plugin.json` version to `1.2.0` and updated `repository` from `gitea.local` to `https://github.com/sleet1k/orca-quota-panel`.

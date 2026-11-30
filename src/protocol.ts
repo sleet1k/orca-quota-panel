@@ -26,17 +26,50 @@ export interface KeyUsageStats {
   limitRemaining: number | null
 }
 
+export interface LiveRateStats {
+  rpm: number | null // current requests/min over recent rolling window (0 when idle, null until >= 2 samples)
+  rps: number | null // rpm !== null ? rpm / 60 : null
+  rpmPeak: number | null // peak observed RPM today
+  rpmCap: number // from skill config rpmCap (default 20) or /api/v1/key rate limit if provided
+  rph: number | null // current requests/hour burn rate
+  safeRph: number // sustainable budget until 00:00 UTC reset (remaining / hoursUntilReset)
+  etaEmptySec: number | null // projected seconds until quota hits 0 at current burn rate (null if idle or lasts past reset)
+  samplesCount: number // number of recorded samples today
+}
+
 export interface AnalyticsTopModel {
   model: string
-  spend: number
+  provider: string
   requests: number
+  requestSharePct: number
   tokens: number
+  promptTokens: number
+  completionTokens: number
+  cachedTokens: number
+  reasoningTokens: number
+  spend: number
+}
+
+export interface AnalyticsTopProvider {
+  provider: string
+  requests: number
+  requestSharePct: number
+  tokens: number
+  spend: number
 }
 
 export interface AnalyticsDailyPoint {
   date: string
-  spend: number
   requests: number
+  tokens: number
+  spend: number
+}
+
+export interface AnalyticsPeakDay {
+  date: string
+  requests: number
+  tokens: number
+  spend: number
 }
 
 export interface AnalyticsData {
@@ -45,8 +78,18 @@ export interface AnalyticsData {
   totalUsage: number | null
   spend30d: number
   totalRequests: number
+  activeDays: number
+  avgRequestsPerActiveDay: number
+  todayRequests: number
+  peakDay: AnalyticsPeakDay | null
   totalTokens: number
+  promptTokens: number
+  completionTokens: number
+  cachedTokens: number
+  reasoningTokens: number
+  cacheHitPct: number
   topModels: AnalyticsTopModel[]
+  topProviders: AnalyticsTopProvider[]
   dailySeries: AnalyticsDailyPoint[]
   fetchedAt: number
 }
@@ -89,6 +132,7 @@ declare module 'orca' {
         keyFromTxt: boolean
         hasMgmtKey: boolean
         keyUsage: KeyUsageStats
+        liveRate: LiveRateStats
         modeConfigs: ModeConfigs
         lang: Lang | null // сохранённый язык вручную, иначе null (автоопределение)
         version?: string

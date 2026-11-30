@@ -275,24 +275,51 @@
   }
   .stat-lbl { font-size: 10.5px; color: var(--orca-muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stat-val { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat-sub { font-size: 10px; color: var(--orca-muted-foreground); font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rate-bar { height: 3px; border-radius: 999px; background: rgba(255,255,255,.08); margin-top: 4px; overflow: hidden; }
+  .rate-fill { height: 100%; border-radius: 999px; transition: width .25s, background .25s; }
+  .stat-spend-line {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+    font-size: 10.5px; color: var(--orca-muted-foreground); margin-top: 6px; font-variant-numeric: tabular-nums;
+  }
+  .metric-pills {
+    display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px;
+    border: 1px solid var(--orca-border); background: rgba(255,255,255,.02);
+  }
+  .metric-pill {
+    font-size: 10.5px; padding: 2px 7px; border-radius: 5px; border: none;
+    background: transparent; color: var(--orca-muted-foreground); cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  .metric-pill:hover { color: var(--orca-foreground); }
+  .metric-pill.active { background: var(--orca-accent); color: var(--orca-foreground); font-weight: 600; }
+  .tok-strip, .prov-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+  .tok-chip, .prov-chip {
+    font-size: 10px; padding: 2px 6px; border-radius: 5px;
+    background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07);
+    color: var(--orca-muted-foreground); font-variant-numeric: tabular-nums;
+  }
+  .prov-chip b { color: var(--orca-foreground); font-weight: 600; }
   .stat-subhead {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     margin: 10px 0 6px; font-size: 11px; font-weight: 600; color: var(--orca-muted-foreground);
   }
   .stat-kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; margin-top: 6px; color: var(--orca-muted-foreground); }
   .model-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-  .model-row { display: flex; flex-direction: column; gap: 3px; }
+  .model-row { display: flex; flex-direction: column; gap: 3px; cursor: default; }
   .model-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
   .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--orca-foreground); }
-  .model-meta { flex: 0 0 auto; color: var(--orca-muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .model-meta { flex: 0 0 auto; color: var(--orca-muted-foreground); font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .model-bar { height: 4px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
   .model-fill { height: 100%; border-radius: 999px; background: var(--turbo); }
   .spark-wrap {
     margin-top: 8px; padding: 6px 8px; border-radius: 6px;
     background: rgba(255,255,255,.02); border: 1px solid rgba(255,255,255,.06);
   }
-  .spark-head { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--orca-muted-foreground); margin-bottom: 4px; }
-  .spark-svg { width: 100%; height: 34px; display: block; overflow: visible; }
+  .spark-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; color: var(--orca-muted-foreground); margin-bottom: 4px; }
+  .spark-svg { width: 100%; height: 40px; display: block; overflow: visible; }
+  .spark-bar { fill: var(--turbo); opacity: 0.78; transition: opacity .12s; }
+  .spark-bar:hover { opacity: 1; }
   .mgmt-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--orca-border); }
   .mgmt-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-size: 11.5px; }
   .stat-hint { font-size: 11px; color: var(--orca-muted-foreground); line-height: 1.4; margin-top: 6px; }
@@ -427,30 +454,54 @@
         bridgeErr: 'orca bridge unavailable (window.orca did not appear)',
         statsTitle: 'Statistics',
         statsRefresh: 'Refresh statistics',
-        statsTier1: 'Key spend (USD)',
-        statsToday: 'Today',
-        statsWeek: 'Week',
-        statsMonth: 'Month',
-        statsTotal: 'Total',
-        statsKeyLimit: 'Key limit',
-        statsKeyRemain: 'Key remaining',
+        statsTier1: 'Live rate & pace',
+        rateTitle: 'Rate',
+        rateCapTpl: '{rps} req/s · cap {cap} RPM',
+        rateSamplesOne: 'collecting (1 sample)',
+        burnTitle: 'Burn (1h)',
+        burnPeakTpl: 'peak {p} RPM',
+        safePaceTitle: 'Safe pace',
+        untilReset: 'until 00:00 UTC',
+        forecastTitle: 'Forecast',
+        forecastIdle: 'Idle',
+        forecastLasts: 'Lasts to reset',
+        forecastToZero: 'to 0',
+        forecastSafe: 'sustainable',
+        keySpendLine: 'Key spend: {d} today · {t} total',
+        keyRemShort: 'rem {r} / {l}',
         statsTier2: '30-day analytics',
+        metricRequests: 'Requests',
+        metricTokens: 'Tokens',
+        metricUsd: 'USD',
         mgmtKeyTitle: 'Management key',
         mgmtKeySet: '● Set',
         mgmtKeyUnset: '● Not set',
-        mgmtKeyPlaceholder: 'Management / Provisioning key…',
+        mgmtKeyPlaceholder: 'Management API key…',
         mgmtKeySave: 'Save',
         mgmtKeyReplace: 'Replace',
         mgmtKeyClear: 'Unlink',
-        mgmtKeyHint: 'Per-model 30-day analytics requires a read-only Management Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/keys).',
+        mgmtKeyHint: 'Paste a Management API Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). Personal accounts only issue Read/Write keys (read-only scope requires an Organization); this plugin enforces a strict GET-only allowlist (/api/v1/activity and /api/v1/credits only), encrypts it with AES-256-GCM, and never exports it to key.txt.',
         mgmtKeyForbidden: 'OpenRouter returned 403. A regular inference key cannot read /activity or /credits — paste a Management Key from OpenRouter Settings → Management Keys.',
         mgmtRateLimit: 'Rate limited (HTTP 429). Retry in {s}s.',
-        statsBalance: 'Balance',
-        statsSpend30d: '30d spend',
-        statsRequests: 'Requests',
-        statsTokens: 'Tokens',
+        statsBalance: 'Balance / Spend',
+        stats30dSub: '30d: {s}',
+        statsRequests: 'Requests (30d)',
+        statsTokens: 'Tokens (30d)',
+        statsActiveDays: 'Active days',
+        statsTodayReq: 'today: {n} req',
+        statsAvgPeak: 'avg {a}/d · peak {p}',
+        statsCacheHit: 'cache {p}%',
+        statsInOut: 'in {i} / out {o}',
+        tokPrompt: 'Prompt',
+        tokCompletion: 'Completion',
+        tokCached: 'Cached',
+        tokReasoning: 'Reasoning',
         statsTopModels: 'Top models (30d)',
+        statsTopProviders: 'Top providers (30d)',
+        statsDailyReq: '30-day daily requests',
+        statsDailyTok: '30-day daily tokens',
         statsDailyTrend: '30-day daily spend',
+        statsPeakShort: 'peak {v}',
         statsNoActivity: 'No activity recorded in the last 30 days.',
         skillBots: 'Bots: {i}/{t}',
         skillOpenCode: 'OpenCode',
@@ -546,30 +597,54 @@
         bridgeErr: 'orca bridge недоступен (window.orca не появился)',
         statsTitle: 'Статистика',
         statsRefresh: 'Обновить статистику',
-        statsTier1: 'Расход ключа (USD)',
-        statsToday: 'Сегодня',
-        statsWeek: 'Неделя',
-        statsMonth: 'Месяц',
-        statsTotal: 'Всего',
-        statsKeyLimit: 'Лимит ключа',
-        statsKeyRemain: 'Остаток ключа',
+        statsTier1: 'Темп и прогноз',
+        rateTitle: 'Темп',
+        rateCapTpl: '{rps} запр/с · лимит {cap} RPM',
+        rateSamplesOne: 'сбор данных (1 замер)',
+        burnTitle: 'За час',
+        burnPeakTpl: 'пик {p} RPM',
+        safePaceTitle: 'Бюджет до сброса',
+        untilReset: 'до 00:00 UTC',
+        forecastTitle: 'Прогноз',
+        forecastIdle: 'Простой',
+        forecastLasts: 'Хватит до сброса',
+        forecastToZero: 'до 0',
+        forecastSafe: 'в пределах нормы',
+        keySpendLine: 'Расход ключа: {d} сегодня · {t} всего',
+        keyRemShort: 'ост {r} / {l}',
         statsTier2: 'Аналитика за 30 дней',
+        metricRequests: 'Запросы',
+        metricTokens: 'Токены',
+        metricUsd: 'USD',
         mgmtKeyTitle: 'Ключ управления',
         mgmtKeySet: '● Задан',
         mgmtKeyUnset: '● Не задан',
-        mgmtKeyPlaceholder: 'Management / Provisioning ключ…',
+        mgmtKeyPlaceholder: 'Management API ключ…',
         mgmtKeySave: 'Сохранить',
         mgmtKeyReplace: 'Заменить',
         mgmtKeyClear: 'Отвязать',
-        mgmtKeyHint: 'Для аналитики по моделям за 30 дней нужен read-only Management Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/keys).',
+        mgmtKeyHint: 'Вставьте Management API Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). В личных аккаунтах доступны только Read/Write ключи (read-only есть только в Organization); плагин принудительно разрешает только GET-запросы к /api/v1/activity и /api/v1/credits, шифрует ключ (AES-256-GCM) и никогда не экспортирует его в key.txt.',
         mgmtKeyForbidden: 'OpenRouter вернул 403. Обычный ключ не имеет доступа к /activity и /credits — нужен Management Key из OpenRouter Settings → Management Keys.',
         mgmtRateLimit: 'Лимит запросов (HTTP 429). Повтор через {s}с.',
-        statsBalance: 'Баланс',
-        statsSpend30d: 'За 30 дней',
-        statsRequests: 'Запросы',
-        statsTokens: 'Токены',
+        statsBalance: 'Баланс / Расход',
+        stats30dSub: '30д: {s}',
+        statsRequests: 'Запросы (30д)',
+        statsTokens: 'Токены (30д)',
+        statsActiveDays: 'Активные дни',
+        statsTodayReq: 'сегодня: {n} запр.',
+        statsAvgPeak: 'средн. {a}/д · пик {p}',
+        statsCacheHit: 'кэш {p}%',
+        statsInOut: 'вх {i} / исх {o}',
+        tokPrompt: 'Промпт',
+        tokCompletion: 'Ответ',
+        tokCached: 'Кэш',
+        tokReasoning: 'Рассужд.',
         statsTopModels: 'Топ моделей (30д)',
+        statsTopProviders: 'Топ провайдеров (30д)',
+        statsDailyReq: 'Запросы по дням (30д)',
+        statsDailyTok: 'Токены по дням (30д)',
         statsDailyTrend: 'Расход по дням (30д)',
+        statsPeakShort: 'пик {v}',
         statsNoActivity: 'За последние 30 дней активности нет.',
         skillBots: 'Боты: {i}/{t}',
         skillOpenCode: 'OpenCode',
@@ -665,30 +740,54 @@
         bridgeErr: 'orca 桥接不可用（window.orca 未出现）',
         statsTitle: '统计',
         statsRefresh: '刷新统计',
-        statsTier1: '密钥消费 (USD)',
-        statsToday: '今日',
-        statsWeek: '本周',
-        statsMonth: '本月',
-        statsTotal: '总计',
-        statsKeyLimit: '密钥限额',
-        statsKeyRemain: '密钥剩余',
+        statsTier1: '实时速率与预测',
+        rateTitle: '速率',
+        rateCapTpl: '{rps} 请求/秒 · 上限 {cap} RPM',
+        rateSamplesOne: '采集中（1 次样本）',
+        burnTitle: '小时消耗',
+        burnPeakTpl: '峰值 {p} RPM',
+        safePaceTitle: '安全速率',
+        untilReset: '至 00:00 UTC',
+        forecastTitle: '预测',
+        forecastIdle: '空闲',
+        forecastLasts: '可持续至重置',
+        forecastToZero: '至耗尽',
+        forecastSafe: '可持续',
+        keySpendLine: '密钥消费：今日 {d} · 总计 {t}',
+        keyRemShort: '余 {r} / {l}',
         statsTier2: '30 天分析',
+        metricRequests: '请求',
+        metricTokens: 'Token',
+        metricUsd: 'USD',
         mgmtKeyTitle: '管理密钥',
         mgmtKeySet: '● 已设置',
         mgmtKeyUnset: '● 未设置',
-        mgmtKeyPlaceholder: 'Management / Provisioning 密钥…',
+        mgmtKeyPlaceholder: 'Management API 密钥…',
         mgmtKeySave: '保存',
         mgmtKeyReplace: '更换',
         mgmtKeyClear: '解绑',
-        mgmtKeyHint: '按模型查看 30 天分析需要在 OpenRouter Settings → Management Keys (openrouter.ai/settings/keys) 创建只读 Management Key。',
+        mgmtKeyHint: '请粘贴 OpenRouter Settings → Management Keys (openrouter.ai/settings/keys) 中的 Management API Key。个人账户仅提供读写密钥（仅 Organization 支持只读作用域）；本插件强制执行严格的只读 GET 白名单（仅限 /api/v1/activity 与 /api/v1/credits），使用 AES-256-GCM 本地加密，且绝不导出到 key.txt。',
         mgmtKeyForbidden: 'OpenRouter 返回 403。普通推理密钥无法读取 /activity 或 /credits，请使用 OpenRouter Settings → Management Keys 中的管理密钥。',
         mgmtRateLimit: '请求受限 (HTTP 429)，{s} 秒后重试。',
-        statsBalance: '余额',
-        statsSpend30d: '30 天消费',
-        statsRequests: '请求数',
-        statsTokens: 'Token 数',
+        statsBalance: '余额 / 消费',
+        stats30dSub: '30天：{s}',
+        statsRequests: '请求数 (30天)',
+        statsTokens: 'Token 数 (30天)',
+        statsActiveDays: '活跃天数',
+        statsTodayReq: '今日：{n} 请求',
+        statsAvgPeak: '日均 {a} · 峰值 {p}',
+        statsCacheHit: '缓存 {p}%',
+        statsInOut: '输入 {i} / 输出 {o}',
+        tokPrompt: '输入',
+        tokCompletion: '输出',
+        tokCached: '缓存',
+        tokReasoning: '推理',
         statsTopModels: '热门模型 (30天)',
+        statsTopProviders: '热门提供商 (30天)',
+        statsDailyReq: '30 天每日请求',
+        statsDailyTok: '30 天每日 Token',
         statsDailyTrend: '30 天每日消费',
+        statsPeakShort: '峰值 {v}',
         statsNoActivity: '最近 30 天暂无活动记录。',
         skillBots: '机器人: {i}/{t}',
         skillOpenCode: 'OpenCode',
@@ -723,6 +822,7 @@
     let mgmtEditing = false;
     let analyticsState = null;
     let analyticsLoading = false;
+    let statsMetric = 'requests'; // 'requests' | 'tokens' | 'usd'
     let revealedKey = '';
     let revealTimer = null;
     let pinSetup = false;   // showing the "set PIN" form
@@ -887,44 +987,121 @@
       return String(Math.round(v));
     }
 
-    function renderSparkline(series) {
+    function fmtEta(sec) {
+      if (typeof sec !== 'number' || !isFinite(sec) || sec < 0) return '—';
+      var m = Math.round(sec / 60);
+      var h = Math.floor(m / 60);
+      var remM = m % 60;
+      if (h > 0) return '~' + h + 'h ' + remM + 'm';
+      return '~' + remM + 'm';
+    }
+
+    function metricVal(obj, metric) {
+      if (!obj) return 0;
+      if (metric === 'tokens') return obj.tokens || 0;
+      if (metric === 'usd') return obj.spend || 0;
+      return obj.requests || 0;
+    }
+
+    function fmtMetricVal(val, metric) {
+      if (metric === 'usd') return fmtUsd(val);
+      return fmtCompact(val);
+    }
+
+    function renderDailyChart(series, metric) {
       if (!series || !series.length) return '';
-      var w = 320, h = 34, pad = 2;
-      var maxSpend = 0;
+      var w = 320, h = 40, padTop = 3, padBot = 2;
+      var maxVal = 0;
       for (var i = 0; i < series.length; i++) {
-        if (series[i].spend > maxSpend) maxSpend = series[i].spend;
+        var v = metricVal(series[i], metric);
+        if (v > maxVal) maxVal = v;
       }
-      var denom = maxSpend > 0 ? maxSpend : 1;
-      var pts = series.map(function (pt, idx) {
-        var x = series.length === 1 ? w / 2 : (idx / (series.length - 1)) * w;
-        var y = (h - pad) - (pt.spend / denom) * (h - pad * 2);
-        return x.toFixed(1) + ',' + y.toFixed(1);
-      });
-      var areaPts = '0,' + (h - pad) + ' ' + pts.join(' ') + ' ' + w + ',' + (h - pad);
+      var denom = maxVal > 0 ? maxVal : 1;
+      var n = series.length;
+      var slot = w / n;
+      var barW = Math.max(2, Math.min(10, slot * 0.72));
+      var bars = series.map(function (pt, idx) {
+        var v = metricVal(pt, metric);
+        var bh = v > 0 ? Math.max(2, (v / denom) * (h - padTop - padBot)) : 1;
+        var x = idx * slot + (slot - barW) / 2;
+        var y = (h - padBot) - bh;
+        var tip = esc(pt.date) + ': ' + fmtCompact(pt.requests) + ' req · ' + fmtCompact(pt.tokens || 0) + ' tok · ' + fmtUsd(pt.spend);
+        return '<rect class="spark-bar" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1.2" data-tip="' + tip + '"></rect>';
+      }).join('');
       var last = series[series.length - 1];
+      var lastVal = metricVal(last, metric);
+      var title = metric === 'tokens' ? L.statsDailyTok : (metric === 'usd' ? L.statsDailyTrend : L.statsDailyReq);
       return '' +
         '<div class="spark-wrap">' +
-          '<div class="spark-head"><span>' + L.statsDailyTrend + '</span><span class="tnum">' + esc(last.date) + ': ' + fmtUsd(last.spend) + '</span></div>' +
+          '<div class="spark-head">' +
+            '<span>' + title + '</span>' +
+            '<span class="tnum">' + fmt(L.statsPeakShort, { v: fmtMetricVal(maxVal, metric) }) + ' · ' + esc(last.date) + ': ' + fmtMetricVal(lastVal, metric) + '</span>' +
+          '</div>' +
           '<svg class="spark-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
-            '<polygon points="' + areaPts + '" fill="rgba(16,185,129,0.16)"></polygon>' +
-            '<polyline points="' + pts.join(' ') + '" fill="none" stroke="var(--turbo)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></polyline>' +
+            '<line x1="0" y1="' + (h - padBot) + '" x2="' + w + '" y2="' + (h - padBot) + '" stroke="rgba(255,255,255,0.08)" stroke-width="1"></line>' +
+            bars +
           '</svg>' +
         '</div>';
     }
 
     function renderStatsSection(q) {
       var u = (q && q.keyUsage) || {};
+      var lr = (q && q.liveRate) || { rpm: null, rps: null, rpmPeak: null, rpmCap: 20, rph: null, safeRph: 0, etaEmptySec: null, samplesCount: 0 };
+      var cap = lr.rpmCap > 0 ? lr.rpmCap : 20;
+      var ratePct = lr.rpm !== null ? Math.min(100, Math.round((lr.rpm / cap) * 100)) : 0;
+      var rateColor = ratePct > 85 ? 'var(--eco)' : (ratePct >= 60 ? 'var(--balance)' : 'var(--turbo)');
+      var rateVal = lr.rpm !== null ? lr.rpm.toFixed(1) + ' req/min' : '—';
+      var rateSub = lr.rpm !== null
+        ? fmt(L.rateCapTpl, { rps: (lr.rps != null ? lr.rps.toFixed(2) : '0.00'), cap: cap })
+        : L.rateSamplesOne;
+      var burnVal = lr.rph !== null ? fmtCompact(Math.round(lr.rph)) + ' req/h' : '—';
+      var burnSub = lr.rpmPeak !== null ? fmt(L.burnPeakTpl, { p: lr.rpmPeak.toFixed(1) }) : '—';
+      var safeVal = fmtCompact(Math.round(lr.safeRph || 0)) + ' req/h';
+      var fcVal = '—';
+      var fcSub = '';
+      if (lr.rpm === null) {
+        fcVal = '—';
+        fcSub = L.rateSamplesOne;
+      } else if (lr.rpm === 0) {
+        fcVal = L.forecastIdle;
+        fcSub = '0 req/min';
+      } else if (lr.etaEmptySec === null) {
+        fcVal = L.forecastLasts;
+        fcSub = L.forecastSafe;
+      } else {
+        fcVal = fmtEta(lr.etaEmptySec);
+        fcSub = L.forecastToZero;
+      }
+
+      var spendLine = fmt(L.keySpendLine, { d: fmtUsd(u.daily), t: fmtUsd(u.total) });
+      var remPart = (u.limit != null) ? '<span>' + fmt(L.keyRemShort, { r: fmtUsd(u.limitRemaining), l: fmtUsd(u.limit) }) + '</span>' : '';
+
       var tier1 = '' +
         '<div class="stat-subhead" style="margin-top:0"><span>' + L.statsTier1 + '</span></div>' +
-        '<div class="stat-grid4">' +
-          '<div class="stat-tile"><div class="stat-lbl">' + L.statsToday + '</div><div class="stat-val tnum">' + fmtUsd(u.daily) + '</div></div>' +
-          '<div class="stat-tile"><div class="stat-lbl">' + L.statsWeek + '</div><div class="stat-val tnum">' + fmtUsd(u.weekly) + '</div></div>' +
-          '<div class="stat-tile"><div class="stat-lbl">' + L.statsMonth + '</div><div class="stat-val tnum">' + fmtUsd(u.monthly) + '</div></div>' +
-          '<div class="stat-tile"><div class="stat-lbl">' + L.statsTotal + '</div><div class="stat-val tnum">' + fmtUsd(u.total) + '</div></div>' +
+        '<div class="stat-grid2">' +
+          '<div class="stat-tile">' +
+            '<div class="stat-lbl">' + L.rateTitle + '</div>' +
+            '<div class="stat-val tnum">' + rateVal + '</div>' +
+            '<div class="stat-sub">' + esc(rateSub) + '</div>' +
+            '<div class="rate-bar"><div class="rate-fill" style="width:' + ratePct + '%;background:' + rateColor + '"></div></div>' +
+          '</div>' +
+          '<div class="stat-tile">' +
+            '<div class="stat-lbl">' + L.burnTitle + '</div>' +
+            '<div class="stat-val tnum">' + burnVal + '</div>' +
+            '<div class="stat-sub">' + esc(burnSub) + '</div>' +
+          '</div>' +
+          '<div class="stat-tile">' +
+            '<div class="stat-lbl">' + L.safePaceTitle + '</div>' +
+            '<div class="stat-val tnum">' + safeVal + '</div>' +
+            '<div class="stat-sub">' + esc(L.untilReset) + '</div>' +
+          '</div>' +
+          '<div class="stat-tile">' +
+            '<div class="stat-lbl">' + L.forecastTitle + '</div>' +
+            '<div class="stat-val tnum">' + esc(fcVal) + '</div>' +
+            '<div class="stat-sub">' + esc(fcSub) + '</div>' +
+          '</div>' +
         '</div>' +
-        (u.limit != null
-          ? '<div class="stat-kv"><span>' + L.statsKeyRemain + ' / ' + L.statsKeyLimit + '</span><span class="tnum semibold">' + fmtUsd(u.limitRemaining) + ' / ' + fmtUsd(u.limit) + '</span></div>'
-          : '');
+        '<div class="stat-spend-line"><span>' + esc(spendLine) + '</span>' + remPart + '</div>';
 
       var hasMgmt = !!(q && q.hasMgmtKey);
       var an = analyticsState;
@@ -957,17 +1134,67 @@
           var rateNote = (an.status === 'rate-limited')
             ? '<div class="stat-hint warn">' + esc(fmt(L.mgmtRateLimit, { s: an.retryAfterSec || 60 })) + '</div>'
             : '';
-          var maxModelSpend = (d.topModels && d.topModels.length && d.topModels[0].spend > 0) ? d.topModels[0].spend : 1;
-          var modelsHtml = (d.topModels && d.topModels.length)
-            ? '<div class="stat-subhead"><span>' + L.statsTopModels + '</span></div>' +
+
+          var metricBar = '' +
+            '<div class="metric-pills">' +
+              '<button class="metric-pill ' + (statsMetric === 'requests' ? 'active' : '') + '" data-stat-metric="requests">' + L.metricRequests + '</button>' +
+              '<button class="metric-pill ' + (statsMetric === 'tokens' ? 'active' : '') + '" data-stat-metric="tokens">' + L.metricTokens + '</button>' +
+              '<button class="metric-pill ' + (statsMetric === 'usd' ? 'active' : '') + '" data-stat-metric="usd">' + L.metricUsd + '</button>' +
+            '</div>';
+
+          var reqSub = fmt(L.statsAvgPeak, {
+            a: fmtCompact(d.avgRequestsPerActiveDay || 0),
+            p: d.peakDay ? fmtCompact(d.peakDay.requests) : '0'
+          });
+          var tokSub = (d.cachedTokens > 0)
+            ? fmt(L.statsCacheHit, { p: d.cacheHitPct != null ? d.cacheHitPct : 0 })
+            : fmt(L.statsInOut, { i: fmtCompact(d.promptTokens || 0), o: fmtCompact(d.completionTokens || 0) });
+          var actSub = fmt(L.statsTodayReq, { n: fmtCompact(d.todayRequests || 0) });
+          var balVal = d.balance !== null ? fmtUsd(d.balance) : fmtUsd(d.spend30d);
+          var balSub = fmt(L.stats30dSub, { s: fmtUsd(d.spend30d) });
+
+          var tokStrip = '' +
+            '<div class="tok-strip">' +
+              '<span class="tok-chip">' + L.tokPrompt + ': ' + fmtCompact(d.promptTokens || 0) + '</span>' +
+              '<span class="tok-chip">' + L.tokCompletion + ': ' + fmtCompact(d.completionTokens || 0) + '</span>' +
+              '<span class="tok-chip">' + L.tokCached + ': ' + fmtCompact(d.cachedTokens || 0) + ' (' + (d.cacheHitPct != null ? d.cacheHitPct : 0) + '%)</span>' +
+              ((d.reasoningTokens && d.reasoningTokens > 0) ? '<span class="tok-chip">' + L.tokReasoning + ': ' + fmtCompact(d.reasoningTokens) + '</span>' : '') +
+            '</div>';
+
+          var sortedModels = Array.isArray(d.topModels) ? d.topModels.slice() : [];
+          sortedModels.sort(function (a, b) {
+            return (metricVal(b, statsMetric) - metricVal(a, statsMetric)) || (b.requests - a.requests) || (b.tokens - a.tokens);
+          });
+          var maxModelVal = (sortedModels.length && metricVal(sortedModels[0], statsMetric) > 0)
+            ? metricVal(sortedModels[0], statsMetric)
+            : 1;
+
+          var modelsHtml = sortedModels.length
+            ? '<div class="stat-subhead"><span>' + L.statsTopModels + '</span>' + metricBar + '</div>' +
               '<div class="model-list">' +
-                d.topModels.map(function (m) {
-                  var pct = Math.max(4, Math.min(100, Math.round((m.spend / maxModelSpend) * 100)));
+                sortedModels.map(function (m) {
+                  var mv = metricVal(m, statsMetric);
+                  var pct = mv > 0 ? Math.max(4, Math.min(100, Math.round((mv / maxModelVal) * 100))) : 0;
+                  var share = Math.round(m.requestSharePct != null ? m.requestSharePct : 0);
+                  var meta = '';
+                  if (statsMetric === 'usd') {
+                    meta = fmtUsd(m.spend) + ' · ' + fmtCompact(m.requests) + ' (' + share + '%) · ' + fmtCompact(m.tokens) + ' tok';
+                  } else if (statsMetric === 'tokens') {
+                    meta = fmtCompact(m.tokens) + ' tok · ' + fmtCompact(m.requests) + ' (' + share + '%)' + (m.spend > 0 ? ' · ' + fmtUsd(m.spend) : '');
+                  } else {
+                    meta = fmtCompact(m.requests) + ' (' + share + '%) · ' + fmtCompact(m.tokens) + ' tok' + (m.spend > 0 ? ' · ' + fmtUsd(m.spend) : '');
+                  }
+                  var tip = m.model + (m.provider ? ' (' + m.provider + ')' : '') +
+                    '\nRequests: ' + m.requests + ' (' + (m.requestSharePct != null ? m.requestSharePct : share) + '%)' +
+                    '\nTokens: ' + fmtCompact(m.tokens) + ' (in ' + fmtCompact(m.promptTokens || 0) + ' / out ' + fmtCompact(m.completionTokens || 0) +
+                    (m.cachedTokens > 0 ? ' / cache ' + fmtCompact(m.cachedTokens) : '') +
+                    (m.reasoningTokens > 0 ? ' / reas ' + fmtCompact(m.reasoningTokens) : '') + ')' +
+                    '\nSpend: ' + fmtUsd(m.spend);
                   return '' +
-                    '<div class="model-row">' +
+                    '<div class="model-row" data-tip="' + esc(tip) + '">' +
                       '<div class="model-top">' +
-                        '<span class="model-name" title="' + esc(m.model) + '">' + esc(m.model) + '</span>' +
-                        '<span class="model-meta">' + fmtUsd(m.spend) + ' · ' + fmtCompact(m.requests) + '</span>' +
+                        '<span class="model-name">' + esc(m.model) + '</span>' +
+                        '<span class="model-meta">' + meta + '</span>' +
                       '</div>' +
                       '<div class="model-bar"><div class="model-fill" style="width:' + pct + '%"></div></div>' +
                     '</div>';
@@ -975,16 +1202,29 @@
               '</div>'
             : '<div class="stat-hint">' + esc(L.statsNoActivity) + '</div>';
 
+          var providersHtml = (Array.isArray(d.topProviders) && d.topProviders.length > 0)
+            ? '<div class="stat-subhead"><span>' + L.statsTopProviders + '</span></div>' +
+              '<div class="prov-strip">' +
+                d.topProviders.map(function (p) {
+                  var pShare = Math.round(p.requestSharePct != null ? p.requestSharePct : 0);
+                  var pTip = p.provider + ': ' + p.requests + ' req · ' + fmtCompact(p.tokens) + ' tok · ' + fmtUsd(p.spend);
+                  return '<span class="prov-chip" data-tip="' + esc(pTip) + '"><b>' + esc(p.provider) + '</b> · ' + fmtCompact(p.requests) + ' (' + pShare + '%)</span>';
+                }).join('') +
+              '</div>'
+            : '';
+
           tier2Body = mgmtControls +
             rateNote +
             '<div class="stat-grid2">' +
-              '<div class="stat-tile"><div class="stat-lbl">' + L.statsBalance + '</div><div class="stat-val tnum">' + fmtUsd(d.balance) + '</div></div>' +
-              '<div class="stat-tile"><div class="stat-lbl">' + L.statsSpend30d + '</div><div class="stat-val tnum">' + fmtUsd(d.spend30d) + '</div></div>' +
-              '<div class="stat-tile"><div class="stat-lbl">' + L.statsRequests + '</div><div class="stat-val tnum">' + fmtCompact(d.totalRequests) + '</div></div>' +
-              '<div class="stat-tile"><div class="stat-lbl">' + L.statsTokens + '</div><div class="stat-val tnum">' + fmtCompact(d.totalTokens) + '</div></div>' +
+              '<div class="stat-tile"><div class="stat-lbl">' + L.statsRequests + '</div><div class="stat-val tnum">' + fmtCompact(d.totalRequests) + '</div><div class="stat-sub">' + esc(reqSub) + '</div></div>' +
+              '<div class="stat-tile"><div class="stat-lbl">' + L.statsTokens + '</div><div class="stat-val tnum">' + fmtCompact(d.totalTokens) + '</div><div class="stat-sub">' + esc(tokSub) + '</div></div>' +
+              '<div class="stat-tile"><div class="stat-lbl">' + L.statsActiveDays + '</div><div class="stat-val tnum">' + (d.activeDays || 0) + ' / 30d</div><div class="stat-sub">' + esc(actSub) + '</div></div>' +
+              '<div class="stat-tile"><div class="stat-lbl">' + L.statsBalance + '</div><div class="stat-val tnum">' + balVal + '</div><div class="stat-sub">' + esc(balSub) + '</div></div>' +
             '</div>' +
+            tokStrip +
             modelsHtml +
-            renderSparkline(d.dailySeries);
+            providersHtml +
+            renderDailyChart(d.dailySeries, statsMetric);
         } else {
           tier2Body = mgmtControls + '<div class="stat-hint">' + esc((an && an.error) || L.loading) + '</div>';
         }
@@ -1517,6 +1757,12 @@
       };
 
       // Statistics & Management key bindings
+      document.querySelectorAll('[data-stat-metric]').forEach(function (btn) {
+        btn.onclick = function () {
+          var m = btn.getAttribute('data-stat-metric');
+          if (m && m !== statsMetric) { statsMetric = m; render(); }
+        };
+      });
       var statsRef = document.getElementById('statsRefreshBtn');
       if (statsRef) statsRef.onclick = async function (ev) {
         ev.stopPropagation();

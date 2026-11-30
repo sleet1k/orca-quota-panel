@@ -1,6 +1,7 @@
 // Runs src/worker.ts's activate(orca) with the orca object Orca passes, over a mock host.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
+import { aggregateAnalytics, mgmtGetOnly } from './worker'
 
 test('stores thresholds and per-mode config, and reports them back', async () => {
   const host = mockHost({ storage: {} })
@@ -74,9 +75,9 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
     if (u.endsWith('/api/v1/activity')) {
       return new Response(JSON.stringify({
         data: [
-          { date: '2026-11-26', model: 'anthropic/claude-3.5-sonnet', usage: 1.5, requests: 10, prompt_tokens: 4000, completion_tokens: 1000 },
-          { date: '2026-11-27', model: 'openai/gpt-4o-mini', usage: 0.25, requests: 40, prompt_tokens: 12000, completion_tokens: 3000 },
-          { date: '2026-11-27', model: 'anthropic/claude-3.5-sonnet', usage: 2.0, requests: 15, prompt_tokens: 6000, completion_tokens: 2000 }
+          { date: '2026-11-26', model: 'anthropic/claude-3.5-sonnet', provider_name: 'Anthropic', usage: 1.5, requests: 10, prompt_tokens: 4000, completion_tokens: 1000, cached_tokens: 1000 },
+          { date: '2026-11-27', model: 'openai/gpt-4o-mini', provider_name: 'OpenAI', usage: 0.25, requests: 40, prompt_tokens: 12000, completion_tokens: 3000, cached_tokens: 6000 },
+          { date: '2026-11-27', model: 'anthropic/claude-3.5-sonnet', provider_name: 'Anthropic', usage: 2.0, requests: 15, prompt_tokens: 6000, completion_tokens: 2000, reasoning_tokens: 500 }
         ]
       }), { status: 200, headers: { 'content-type': 'application/json' } })
     }
@@ -113,10 +114,25 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
     assert.equal(an1.data?.balance, 17.75)
     assert.equal(an1.data?.spend30d, 3.75)
     assert.equal(an1.data?.totalRequests, 65)
+    assert.equal(an1.data?.activeDays, 2)
+    assert.equal(an1.data?.avgRequestsPerActiveDay, 33)
+    assert.equal(an1.data?.peakDay?.date, '2026-11-27')
+    assert.equal(an1.data?.peakDay?.requests, 55)
     assert.equal(an1.data?.totalTokens, 28000)
-    assert.equal(an1.data?.topModels[0].model, 'anthropic/claude-3.5-sonnet')
-    assert.equal(an1.data?.topModels[0].spend, 3.5)
+    assert.equal(an1.data?.promptTokens, 22000)
+    assert.equal(an1.data?.completionTokens, 6000)
+    assert.equal(an1.data?.cachedTokens, 7000)
+    assert.equal(an1.data?.reasoningTokens, 500)
+    assert.equal(an1.data?.cacheHitPct, 31.8)
+    // Request-first sorting: gpt-4o-mini (40 req) ranks #1 ahead of claude-3.5-sonnet (25 req).
+    assert.equal(an1.data?.topModels[0].model, 'openai/gpt-4o-mini')
+    assert.equal(an1.data?.topModels[0].requests, 40)
+    assert.equal(an1.data?.topModels[1].model, 'anthropic/claude-3.5-sonnet')
+    assert.equal(an1.data?.topModels[1].spend, 3.5)
+    assert.equal(an1.data?.topProviders.length, 2)
+    assert.equal(an1.data?.topProviders[0].provider, 'OpenAI')
     assert.equal(an1.data?.dailySeries.length, 2)
+    assert.equal(an1.data?.dailySeries[1].tokens, 23000)
 
     // Second call hits cache without extra fetches.
     const callsBeforeCache = fetchCalls
@@ -161,4 +177,112 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
     else process.env.OPENROUTER_API_KEY = origKey
     await worker.deactivate()
   }
+})
+
+test('mgmtGetOnly enforces strict GET-only allowlist without calling fetch for blocked URLs', async () => {
+  let called = 0
+  const calls: { url: string; method?: string }[] = []
+  const mockFetch = (async (url: string | URL, init?: RequestInit) => {
+    called += 1
+    calls.push({ url: String(url), method: init?.method })
+    return new Response(JSON.stringify({ data: {} }), { status: 200 })
+  }) as typeof fetch
+
+  for (const bad of [
+    'https://openrouter.ai/api/v1/keys',
+    'https://openrouter.ai/api/v1/workspaces',
+    'https://openrouter.ai/api/v1/key',
+    'https://evil.example.com/api/v1/credits',
+    'http://openrouter.ai/api/v1/credits'
+  ]) {
+    let threw = false
+    try {
+      await mgmtGetOnly(bad, 'sk-mgmt', mockFetch)
+    } catch {
+      threw = true
+    }
+    assert.equal(threw, true, `expected mgmtGetOnly to reject ${bad}`)
+  }
+  assert.equal(called, 0)
+
+  await mgmtGetOnly('https://openrouter.ai/api/v1/credits', 'sk-mgmt', mockFetch)
+  await mgmtGetOnly('https://openrouter.ai/api/v1/activity', 'sk-mgmt', mockFetch)
+  assert.equal(called, 2)
+  assert.equal(calls[0].method, 'GET')
+  assert.equal(calls[1].method, 'GET')
+})
+
+test('liveRate records rolling samples, computes RPM/RPH/ETA, and resets on used decrease', async () => {
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+
+  const origFetch = globalThis.fetch
+  const origNow = Date.now
+  const origKey = process.env.OPENROUTER_API_KEY
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-test-free'
+
+  let nowMs = Date.UTC(2026, 10, 30, 12, 0, 0)
+  Date.now = () => nowMs
+  let used = 100
+  let remaining = 900
+
+  globalThis.fetch = (async () => {
+    return new Response(JSON.stringify({
+      data: {
+        free_model_daily_requests: { used, limit: 1000, remaining },
+        is_free_tier: true
+      }
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+
+  try {
+    const r1 = await worker.request('quota.get', {})
+    assert.equal(r1.ok, true)
+    assert.equal(r1.liveRate.rpm, null)
+    assert.equal(r1.liveRate.samplesCount, 1)
+    assert.equal(r1.liveRate.safeRph > 0, true)
+
+    // Advance 2 minutes and burn 8 requests -> 4.0 RPM, 240 RPH, ETA ~3.75h (< 12h until reset).
+    nowMs += 2 * 60_000
+    used = 108
+    remaining = 892
+    const r2 = await worker.request('quota.get', {})
+    assert.equal(r2.liveRate.rpm, 4)
+    assert.equal(r2.liveRate.rph, 240)
+    assert.equal(r2.liveRate.rpmPeak, 4)
+    assert.equal(r2.liveRate.samplesCount, 2)
+    assert.equal(typeof r2.liveRate.etaEmptySec, 'number')
+
+    // Used decreases (e.g., reset) -> buffer resets cleanly.
+    nowMs += 60_000
+    used = 5
+    remaining = 995
+    const r3 = await worker.request('quota.get', {})
+    assert.equal(r3.liveRate.samplesCount, 1)
+    assert.equal(r3.liveRate.rpm, null)
+  } finally {
+    Date.now = origNow
+    globalThis.fetch = origFetch
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+  }
+})
+
+test('aggregateAnalytics ranks free $0.00 models #1 by requests', () => {
+  const res = aggregateAnalytics(
+    { data: { total_credits: 10.9, total_usage: 0.0037 } },
+    {
+      data: [
+        { date: '2026-11-28', model: 'anthropic/claude-3.5-sonnet', provider_name: 'Anthropic', usage: 0.0027, requests: 6, prompt_tokens: 1000, completion_tokens: 200 },
+        { date: '2026-11-28', model: 'baidu/ernie-5.5-flash-preview:free', provider_name: 'Baidu', usage: 0, requests: 2400, prompt_tokens: 300000000, completion_tokens: 90000000, cached_tokens: 150000000 }
+      ]
+    },
+    Date.UTC(2026, 10, 28, 12, 0, 0)
+  )
+  assert.equal(res.topModels[0].model, 'baidu/ernie-5.5-flash-preview:free')
+  assert.equal(res.topModels[0].spend, 0)
+  assert.equal(res.topModels[0].requests, 2400)
+  assert.equal(res.topProviders[0].provider, 'Baidu')
+  assert.equal(res.cacheHitPct, 50)
 })

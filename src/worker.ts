@@ -1,7 +1,17 @@
 // Worker: опрос /api/v1/key OpenRouter. Ключ и пороги хранит сам (storage:own),
 // с фолбэком на env и key.txt скилла. Делает плагин самодостаточным.
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { AnalyticsDailyPoint, AnalyticsData, AnalyticsTopModel, KeyUsageStats, SkillStatus, SkillTargetStatus } from './protocol'
+import type {
+  AnalyticsDailyPoint,
+  AnalyticsData,
+  AnalyticsPeakDay,
+  AnalyticsTopModel,
+  AnalyticsTopProvider,
+  KeyUsageStats,
+  LiveRateStats,
+  SkillStatus,
+  SkillTargetStatus
+} from './protocol'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -212,6 +222,29 @@ async function loadMgmtKey(orca: OrcaWorkerApi): Promise<string | null> {
   return null
 }
 
+const MGMT_ALLOWLIST = new Set([
+  'https://openrouter.ai/api/v1/credits',
+  'https://openrouter.ai/api/v1/activity'
+])
+
+/**
+ * Strict read-only GET wrapper for OpenRouter Management API keys.
+ * Rejects any URL outside the explicit /credits and /activity allowlist before calling fetch.
+ */
+export async function mgmtGetOnly(
+  url: string,
+  mgmtKey: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<Response> {
+  if (!MGMT_ALLOWLIST.has(url)) {
+    throw new Error(`mgmtGetOnly blocked non-allowlisted URL: ${url}`)
+  }
+  return fetchImpl(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${mgmtKey}` }
+  })
+}
+
 const ANALYTICS_TTL_MS = 5 * 60 * 1000
 let analyticsCache: { data: AnalyticsData; fetchedAt: number } | null = null
 let analyticsBackoffUntil = 0
@@ -219,6 +252,10 @@ let analyticsBackoffCount = 0
 
 function numOrNull(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+function numOrZero(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0
 }
 
 function parseRetryAfterMs(header: string | null, attempt: number): number {
@@ -231,7 +268,7 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
   return Math.min(300_000, 30_000 * Math.pow(2, Math.min(attempt, 4)))
 }
 
-function aggregateAnalytics(creditsJson: any, activityJson: any, now: number): AnalyticsData {
+export function aggregateAnalytics(creditsJson: any, activityJson: any, now: number): AnalyticsData {
   const cd = (creditsJson && creditsJson.data) || {}
   const totalCredits = numOrNull(cd.total_credits)
   const totalUsage = numOrNull(cd.total_usage)
@@ -240,44 +277,141 @@ function aggregateAnalytics(creditsJson: any, activityJson: any, now: number): A
   const rows: any[] = Array.isArray(activityJson && activityJson.data) ? activityJson.data : []
   let spend30d = 0
   let totalRequests = 0
-  let totalTokens = 0
-  const byModel = new Map<string, AnalyticsTopModel>()
+  let promptTokens = 0
+  let completionTokens = 0
+  let cachedTokens = 0
+  let reasoningTokens = 0
+
+  interface ModelAcc extends AnalyticsTopModel {
+    providerReqs: Map<string, number>
+  }
+  const byModel = new Map<string, ModelAcc>()
+  const byProvider = new Map<string, { provider: string; requests: number; tokens: number; spend: number }>()
   const byDate = new Map<string, AnalyticsDailyPoint>()
 
   for (const r of rows) {
     if (!r || typeof r !== 'object') continue
-    const spend = typeof r.usage === 'number' && Number.isFinite(r.usage) ? r.usage : 0
-    const reqs = typeof r.requests === 'number' && Number.isFinite(r.requests) ? r.requests : 0
-    const pTok = typeof r.prompt_tokens === 'number' && Number.isFinite(r.prompt_tokens) ? r.prompt_tokens : 0
-    const cTok = typeof r.completion_tokens === 'number' && Number.isFinite(r.completion_tokens) ? r.completion_tokens : 0
+    const spend = numOrZero(r.usage)
+    const reqs = numOrZero(r.requests)
+    const pTok = numOrZero(r.prompt_tokens)
+    const cTok = numOrZero(r.completion_tokens)
+    const cchTok = numOrZero(r.cached_tokens)
+    const rsnTok = numOrZero(r.reasoning_tokens)
     const tokens = pTok + cTok
 
     spend30d += spend
     totalRequests += reqs
-    totalTokens += tokens
+    promptTokens += pTok
+    completionTokens += cTok
+    cachedTokens += cchTok
+    reasoningTokens += rsnTok
 
     const slug = String(r.model || r.model_permaslug || 'unknown')
-    const prevM = byModel.get(slug) || { model: slug, spend: 0, requests: 0, tokens: 0 }
+    const rawProv = typeof r.provider_name === 'string' ? r.provider_name.trim() : ''
+    let prevM = byModel.get(slug)
+    if (!prevM) {
+      prevM = {
+        model: slug,
+        provider: rawProv,
+        requests: 0,
+        requestSharePct: 0,
+        tokens: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        cachedTokens: 0,
+        reasoningTokens: 0,
+        spend: 0,
+        providerReqs: new Map()
+      }
+      byModel.set(slug, prevM)
+    }
     prevM.spend += spend
     prevM.requests += reqs
     prevM.tokens += tokens
-    byModel.set(slug, prevM)
+    prevM.promptTokens += pTok
+    prevM.completionTokens += cTok
+    prevM.cachedTokens += cchTok
+    prevM.reasoningTokens += rsnTok
+    if (rawProv) {
+      prevM.providerReqs.set(rawProv, (prevM.providerReqs.get(rawProv) || 0) + reqs)
+    }
+
+    if (rawProv) {
+      const prevP = byProvider.get(rawProv) || { provider: rawProv, requests: 0, tokens: 0, spend: 0 }
+      prevP.requests += reqs
+      prevP.tokens += tokens
+      prevP.spend += spend
+      byProvider.set(rawProv, prevP)
+    }
 
     const date = typeof r.date === 'string' ? r.date.slice(0, 10) : ''
     if (date) {
-      const prevD = byDate.get(date) || { date, spend: 0, requests: 0 }
+      const prevD = byDate.get(date) || { date, requests: 0, tokens: 0, spend: 0 }
       prevD.spend += spend
       prevD.requests += reqs
+      prevD.tokens += tokens
       byDate.set(date, prevD)
     }
   }
 
-  const topModels = Array.from(byModel.values())
-    .sort((a, b) => (b.spend - a.spend) || (b.requests - a.requests))
+  const totalTokens = promptTokens + completionTokens
+  const cacheHitPct = promptTokens > 0 ? Math.round((cachedTokens / promptTokens) * 1000) / 10 : 0
+
+  const topModels: AnalyticsTopModel[] = Array.from(byModel.values())
+    .map((m) => {
+      let bestProv = m.provider
+      let bestProvReqs = -1
+      for (const [prov, count] of m.providerReqs.entries()) {
+        if (count > bestProvReqs) {
+          bestProv = prov
+          bestProvReqs = count
+        }
+      }
+      if (!bestProv && m.model.includes('/')) {
+        bestProv = m.model.split('/')[0]
+      }
+      return {
+        model: m.model,
+        provider: bestProv,
+        requests: m.requests,
+        requestSharePct: totalRequests > 0 ? Math.round((m.requests / totalRequests) * 1000) / 10 : 0,
+        tokens: m.tokens,
+        promptTokens: m.promptTokens,
+        completionTokens: m.completionTokens,
+        cachedTokens: m.cachedTokens,
+        reasoningTokens: m.reasoningTokens,
+        spend: m.spend
+      }
+    })
+    .sort((a, b) => (b.requests - a.requests) || (b.tokens - a.tokens) || (b.spend - a.spend))
+    .slice(0, 8)
+
+  const topProviders: AnalyticsTopProvider[] = Array.from(byProvider.values())
+    .map((p) => ({
+      provider: p.provider,
+      requests: p.requests,
+      requestSharePct: totalRequests > 0 ? Math.round((p.requests / totalRequests) * 1000) / 10 : 0,
+      tokens: p.tokens,
+      spend: p.spend
+    }))
+    .sort((a, b) => (b.requests - a.requests) || (b.tokens - a.tokens) || (b.spend - a.spend))
     .slice(0, 5)
+
   const dailySeries = Array.from(byDate.values())
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(-30)
+
+  const activeDays = dailySeries.filter((d) => d.requests > 0).length
+  const avgRequestsPerActiveDay = activeDays > 0 ? Math.round(totalRequests / activeDays) : 0
+  const todayUtc = new Date(now).toISOString().slice(0, 10)
+  const todayRequests = byDate.get(todayUtc)?.requests ?? 0
+
+  let peakDay: AnalyticsPeakDay | null = null
+  for (const d of dailySeries) {
+    if (!peakDay || d.requests > peakDay.requests || (d.requests === peakDay.requests && d.tokens > peakDay.tokens)) {
+      peakDay = { date: d.date, requests: d.requests, tokens: d.tokens, spend: d.spend }
+    }
+  }
 
   return {
     balance,
@@ -285,8 +419,18 @@ function aggregateAnalytics(creditsJson: any, activityJson: any, now: number): A
     totalUsage,
     spend30d,
     totalRequests,
+    activeDays,
+    avgRequestsPerActiveDay,
+    todayRequests,
+    peakDay,
     totalTokens,
+    promptTokens,
+    completionTokens,
+    cachedTokens,
+    reasoningTokens,
+    cacheHitPct,
     topModels,
+    topProviders,
     dailySeries,
     fetchedAt: now
   }
@@ -640,10 +784,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
 
     try {
-      const headers = { Authorization: `Bearer ${mgmtKey}` }
       const [creditsRes, activityRes] = await Promise.all([
-        fetch('https://openrouter.ai/api/v1/credits', { headers }),
-        fetch('https://openrouter.ai/api/v1/activity', { headers })
+        mgmtGetOnly('https://openrouter.ai/api/v1/credits', mgmtKey),
+        mgmtGetOnly('https://openrouter.ai/api/v1/activity', mgmtKey)
       ])
 
       if (creditsRes.status === 429 || activityRes.status === 429) {
@@ -741,6 +884,171 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
+const RATE_WINDOW_MS = 15 * 60 * 1000
+const RATE_MAX_SAMPLES = 500
+const RATE_DAY_MS = 24 * 60 * 60 * 1000
+
+interface RateSample {
+  ts: number
+  used: number
+  remaining: number
+  limit: number
+}
+
+interface StoredRateState {
+  dateUtc: string
+  peakRpm: number
+  samples: RateSample[]
+}
+
+function loadSkillRpmCap(): number {
+  const candidates = [join(SKILL_DIR, 'config.json')]
+  try {
+    const here = dirname(fileURLToPath(import.meta.url))
+    candidates.push(join(here, '..', 'skill', 'quota-aware-planning', 'config.json'))
+  } catch { /* ignore */ }
+  for (const p of candidates) {
+    try {
+      const cfg = JSON.parse(readFileSync(p, 'utf-8'))
+      if (cfg && typeof cfg.rpmCap === 'number' && Number.isFinite(cfg.rpmCap) && cfg.rpmCap > 0) {
+        return Math.round(cfg.rpmCap)
+      }
+    } catch { /* try next */ }
+  }
+  return 20
+}
+
+function resolveRpmCap(keyData: any): number {
+  const rl = keyData && keyData.rate_limit
+  if (rl && typeof rl.requests === 'number' && Number.isFinite(rl.requests) && rl.requests > 0) {
+    const iv = typeof rl.interval === 'string' ? rl.interval.trim().toLowerCase() : ''
+    if (iv === '1m' || iv === '60s') return Math.round(rl.requests)
+    if (iv === '10s') return Math.round(rl.requests * 6)
+    if (iv === '1s') return Math.round(rl.requests * 60)
+  }
+  return loadSkillRpmCap()
+}
+
+function emptyLiveRate(rpmCap: number, resetAt: number, now: number): LiveRateStats {
+  void resetAt
+  void now
+  return {
+    rpm: null,
+    rps: null,
+    rpmPeak: null,
+    rpmCap,
+    rph: null,
+    safeRph: 0,
+    etaEmptySec: null,
+    samplesCount: 0
+  }
+}
+
+async function recordAndComputeLiveRate(
+  orca: OrcaWorkerApi,
+  now: number,
+  used: number,
+  remaining: number,
+  limit: number,
+  resetAt: number,
+  rpmCap: number
+): Promise<LiveRateStats> {
+  const todayUtc = new Date(now).toISOString().slice(0, 10)
+  let peakRpm = 0
+  let samples: RateSample[] = []
+
+  try {
+    const raw = await orca.storage.get('rateSamples') as Partial<StoredRateState> | undefined
+    if (raw && typeof raw === 'object' && raw.dateUtc === todayUtc && Array.isArray(raw.samples)) {
+      const cutoff = now - RATE_DAY_MS
+      samples = raw.samples.filter(
+        (s): s is RateSample =>
+          !!s &&
+          typeof s.ts === 'number' && Number.isFinite(s.ts) && s.ts >= cutoff && s.ts <= now &&
+          typeof s.used === 'number' && Number.isFinite(s.used)
+      )
+      if (typeof raw.peakRpm === 'number' && Number.isFinite(raw.peakRpm) && raw.peakRpm > 0) {
+        peakRpm = raw.peakRpm
+      }
+    }
+  } catch { /* ignore */ }
+
+  // Reset cleanly if `used` decreased (day rollover / key change).
+  if (samples.length > 0 && used < samples[samples.length - 1].used) {
+    samples = []
+    peakRpm = 0
+  }
+
+  const curSample: RateSample = { ts: now, used, remaining, limit }
+  if (samples.length > 0 && samples[samples.length - 1].ts === now) {
+    samples[samples.length - 1] = curSample
+  } else {
+    samples.push(curSample)
+  }
+  if (samples.length > RATE_MAX_SAMPLES) {
+    samples = samples.slice(-RATE_MAX_SAMPLES)
+  }
+
+  let rpm: number | null = null
+  if (samples.length >= 2) {
+    const windowCutoff = now - RATE_WINDOW_MS
+    let ref: RateSample | null = null
+    for (let i = 0; i < samples.length - 1; i++) {
+      if (samples[i].ts >= windowCutoff && samples[i].ts < now) {
+        ref = samples[i]
+        break
+      }
+    }
+    if (ref) {
+      const dtMin = (now - ref.ts) / 60_000
+      rpm = dtMin > 0 ? Math.max(0, used - ref.used) / dtMin : 0
+    } else {
+      const prev = samples[samples.length - 2]
+      const dtMin = (now - prev.ts) / 60_000
+      if (used === prev.used || dtMin > 60) {
+        rpm = 0
+      } else {
+        rpm = dtMin > 0 ? Math.max(0, used - prev.used) / dtMin : 0
+      }
+    }
+    rpm = Math.round(rpm * 100) / 100
+    if (rpm > peakRpm) peakRpm = rpm
+  }
+
+  const rps = rpm !== null ? Math.round((rpm / 60) * 1000) / 1000 : null
+  const rph = rpm !== null ? Math.round(rpm * 60 * 10) / 10 : null
+  const rpmPeak = rpm !== null ? Math.round(peakRpm * 100) / 100 : null
+
+  const hoursUntilReset = Math.max(1 / 60, (resetAt - now) / 3_600_000)
+  const safeRph = Math.round((Math.max(0, remaining) / hoursUntilReset) * 10) / 10
+
+  let etaEmptySec: number | null = null
+  if (rph !== null && rph > 0 && remaining > 0) {
+    const secToEmpty = Math.round((remaining / rph) * 3600)
+    const secUntilReset = Math.max(0, Math.round((resetAt - now) / 1000))
+    if (secToEmpty < secUntilReset) {
+      etaEmptySec = secToEmpty
+    }
+  } else if (rph !== null && rph > 0 && remaining <= 0) {
+    etaEmptySec = 0
+  }
+
+  try {
+    await orca.storage.set('rateSamples', { dateUtc: todayUtc, peakRpm, samples } satisfies StoredRateState)
+  } catch { /* ignore */ }
+
+  return {
+    rpm,
+    rps,
+    rpmPeak,
+    rpmCap,
+    rph,
+    safeRph,
+    etaEmptySec,
+    samplesCount: samples.length
+  }
+}
+
   orca.panels.handle('quota.get', async () => {
     const now = Date.now()
     const manualMode = loadMode()
@@ -749,20 +1057,24 @@ export default function activate(orca: OrcaWorkerApi): void {
     const lang = await loadLang(orca)
     const { key, fromTxt } = await loadKey(orca)
     const hasMgmtKey = !!(await loadMgmtKey(orca))
+    const resetAt = nextResetUtc(now)
+    const defaultCap = loadSkillRpmCap()
     const emptyUsage: KeyUsageStats = { daily: null, weekly: null, monthly: null, total: null, limit: null, limitRemaining: null }
-    const base = { resetAt: nextResetUtc(now), updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, lang, version: PLUGIN_VERSION }
+    const base = { resetAt, updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, lang, version: PLUGIN_VERSION }
     if (!key) {
       rec('warn', 'no OpenRouter key set')
-      return { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, ...base, effectiveMode: effective(0, manualMode, thresholds) }
+      return { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), ...base, effectiveMode: effective(0, manualMode, thresholds) }
     }
     try {
       const res = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${key}` } })
       if (!res.ok) {
-        return { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, ...base, effectiveMode: effective(0, manualMode, thresholds) }
+        return { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), ...base, effectiveMode: effective(0, manualMode, thresholds) }
       }
       const j = await res.json()
       const d = j.data || {}
       const f = d.free_model_daily_requests || {}
+      const used = f.used ?? 0
+      const limit = f.limit ?? 0
       const remaining = f.remaining ?? 0
       const keyUsage: KeyUsageStats = {
         daily: numOrNull(d.usage_daily),
@@ -772,20 +1084,23 @@ export default function activate(orca: OrcaWorkerApi): void {
         limit: numOrNull(d.limit),
         limitRemaining: numOrNull(d.limit_remaining)
       }
+      const rpmCap = resolveRpmCap(d)
+      const liveRate = await recordAndComputeLiveRate(orca, now, used, remaining, limit, resetAt, rpmCap)
       return {
         ok: true,
-        used: f.used ?? 0,
-        limit: f.limit ?? 0,
+        used,
+        limit,
         remaining,
         creditsRemaining: keyUsage.limitRemaining,
         isFreeTier: !!d.is_free_tier,
         keyUsage,
+        liveRate,
         ...base,
         effectiveMode: effective(remaining, manualMode, thresholds)
       }
     } catch (e) {
       rec('error', 'quota.get failed: ' + String(e))
-      return { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, ...base, effectiveMode: effective(0, manualMode, thresholds) }
+      return { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), ...base, effectiveMode: effective(0, manualMode, thresholds) }
     }
   })
 }
