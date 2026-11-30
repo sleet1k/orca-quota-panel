@@ -9,6 +9,7 @@ import type {
   AnalyticsTopProvider,
   KeyUsageStats,
   LiveRateStats,
+  LiveSpendStats,
   SkillStatus,
   SkillTargetStatus
 } from './protocol'
@@ -316,11 +317,13 @@ export function aggregateAnalytics(creditsJson: any, activityJson: any, now: num
         requests: 0,
         requestSharePct: 0,
         tokens: 0,
+        tokenSharePct: 0,
         promptTokens: 0,
         completionTokens: 0,
         cachedTokens: 0,
         reasoningTokens: 0,
         spend: 0,
+        spendSharePct: 0,
         providerReqs: new Map()
       }
       byModel.set(slug, prevM)
@@ -376,11 +379,13 @@ export function aggregateAnalytics(creditsJson: any, activityJson: any, now: num
         requests: m.requests,
         requestSharePct: totalRequests > 0 ? Math.round((m.requests / totalRequests) * 1000) / 10 : 0,
         tokens: m.tokens,
+        tokenSharePct: totalTokens > 0 ? Math.round((m.tokens / totalTokens) * 100) : 0,
         promptTokens: m.promptTokens,
         completionTokens: m.completionTokens,
         cachedTokens: m.cachedTokens,
         reasoningTokens: m.reasoningTokens,
-        spend: m.spend
+        spend: m.spend,
+        spendSharePct: spend30d > 0 ? Math.round((m.spend / spend30d) * 100) : 0
       }
     })
     .sort((a, b) => (b.requests - a.requests) || (b.tokens - a.tokens) || (b.spend - a.spend))
@@ -392,7 +397,9 @@ export function aggregateAnalytics(creditsJson: any, activityJson: any, now: num
       requests: p.requests,
       requestSharePct: totalRequests > 0 ? Math.round((p.requests / totalRequests) * 1000) / 10 : 0,
       tokens: p.tokens,
-      spend: p.spend
+      tokenSharePct: totalTokens > 0 ? Math.round((p.tokens / totalTokens) * 100) : 0,
+      spend: p.spend,
+      spendSharePct: spend30d > 0 ? Math.round((p.spend / spend30d) * 100) : 0
     }))
     .sort((a, b) => (b.requests - a.requests) || (b.tokens - a.tokens) || (b.spend - a.spend))
     .slice(0, 5)
@@ -403,6 +410,12 @@ export function aggregateAnalytics(creditsJson: any, activityJson: any, now: num
 
   const activeDays = dailySeries.filter((d) => d.requests > 0).length
   const avgRequestsPerActiveDay = activeDays > 0 ? Math.round(totalRequests / activeDays) : 0
+  const avgSpendPerActiveDay = activeDays > 0 ? spend30d / activeDays : 0
+  const avgCostPerReq = totalRequests > 0 ? spend30d / totalRequests : 0
+  const avgCostPer1MTokens = totalTokens > 0 ? (spend30d / totalTokens) * 1_000_000 : 0
+  const runwayDays = balance !== null && avgSpendPerActiveDay > 0
+    ? Math.round((Math.max(0, balance) / avgSpendPerActiveDay) * 10) / 10
+    : null
   const todayUtc = new Date(now).toISOString().slice(0, 10)
   const todayRequests = byDate.get(todayUtc)?.requests ?? 0
 
@@ -421,6 +434,10 @@ export function aggregateAnalytics(creditsJson: any, activityJson: any, now: num
     totalRequests,
     activeDays,
     avgRequestsPerActiveDay,
+    avgSpendPerActiveDay,
+    avgCostPerReq,
+    avgCostPer1MTokens,
+    runwayDays,
     todayRequests,
     peakDay,
     totalTokens,
@@ -897,6 +914,7 @@ interface RateSample {
   used: number
   remaining: number
   limit: number
+  usageDaily?: number | null
 }
 
 interface StoredRateState {
@@ -948,6 +966,81 @@ function emptyLiveRate(rpmCap: number, resetAt: number, now: number): LiveRateSt
   }
 }
 
+function emptyLiveSpend(): LiveSpendStats {
+  return {
+    usdPerHour: null,
+    weekAvgPerDay: 0,
+    keyLimitPctRemaining: null,
+    keyLimitRunwayDays: null
+  }
+}
+
+function computeLiveSpend(
+  samples: RateSample[],
+  now: number,
+  keyUsage: KeyUsageStats
+): LiveSpendStats {
+  let usdPerHour: number | null = null
+  const curDaily = keyUsage.daily
+  if (samples.length >= 2 && curDaily !== null) {
+    const windowCutoff = now - RATE_WINDOW_MS
+    let ref: RateSample | null = null
+    for (let i = 0; i < samples.length - 1; i++) {
+      if (samples[i].ts >= windowCutoff && samples[i].ts < now && typeof samples[i].usageDaily === 'number') {
+        ref = samples[i]
+        break
+      }
+    }
+    if (ref && typeof ref.usageDaily === 'number') {
+      const dtHours = (now - ref.ts) / 3_600_000
+      usdPerHour = dtHours > 0 ? Math.max(0, curDaily - ref.usageDaily) / dtHours : 0
+    } else {
+      let prev: RateSample | null = null
+      for (let i = samples.length - 2; i >= 0; i--) {
+        if (samples[i].ts < now && typeof samples[i].usageDaily === 'number') {
+          prev = samples[i]
+          break
+        }
+      }
+      if (prev && typeof prev.usageDaily === 'number') {
+        const dtMin = (now - prev.ts) / 60_000
+        if (curDaily <= prev.usageDaily || dtMin > 60) {
+          usdPerHour = 0
+        } else {
+          const dtHours = (now - prev.ts) / 3_600_000
+          usdPerHour = dtHours > 0 ? Math.max(0, curDaily - prev.usageDaily) / dtHours : 0
+        }
+      }
+    }
+    if (usdPerHour !== null) {
+      usdPerHour = Math.round(usdPerHour * 10000) / 10000
+    }
+  }
+
+  const utcDay = new Date(now).getUTCDay()
+  const elapsedDaysInWeek = utcDay === 0 ? 7 : utcDay
+  const weekAvgPerDay = keyUsage.weekly !== null
+    ? Math.round((Math.max(0, keyUsage.weekly) / elapsedDaysInWeek) * 10000) / 10000
+    : 0
+
+  let keyLimitPctRemaining: number | null = null
+  let keyLimitRunwayDays: number | null = null
+  if (keyUsage.limit !== null && keyUsage.limit > 0 && keyUsage.limitRemaining !== null) {
+    keyLimitPctRemaining = Math.max(0, Math.min(100, Math.round((keyUsage.limitRemaining / keyUsage.limit) * 1000) / 10))
+    const burnPerDay = Math.max(curDaily ?? 0, weekAvgPerDay)
+    if (burnPerDay > 0) {
+      keyLimitRunwayDays = Math.round((Math.max(0, keyUsage.limitRemaining) / burnPerDay) * 10) / 10
+    }
+  }
+
+  return {
+    usdPerHour,
+    weekAvgPerDay,
+    keyLimitPctRemaining,
+    keyLimitRunwayDays
+  }
+}
+
 async function recordAndComputeLiveRate(
   orca: OrcaWorkerApi,
   now: number,
@@ -955,8 +1048,9 @@ async function recordAndComputeLiveRate(
   remaining: number,
   limit: number,
   resetAt: number,
-  rpmCap: number
-): Promise<LiveRateStats> {
+  rpmCap: number,
+  keyUsage: KeyUsageStats
+): Promise<{ liveRate: LiveRateStats; liveSpend: LiveSpendStats }> {
   const todayUtc = new Date(now).toISOString().slice(0, 10)
   let peakRpm = 0
   let samples: RateSample[] = []
@@ -983,7 +1077,7 @@ async function recordAndComputeLiveRate(
     peakRpm = 0
   }
 
-  const curSample: RateSample = { ts: now, used, remaining, limit }
+  const curSample: RateSample = { ts: now, used, remaining, limit, usageDaily: keyUsage.daily }
   if (samples.length > 0 && samples[samples.length - 1].ts === now) {
     samples[samples.length - 1] = curSample
   } else {
@@ -1041,15 +1135,20 @@ async function recordAndComputeLiveRate(
     await orca.storage.set('rateSamples', { dateUtc: todayUtc, peakRpm, samples } satisfies StoredRateState)
   } catch { /* ignore */ }
 
+  const liveSpend = computeLiveSpend(samples, now, keyUsage)
+
   return {
-    rpm,
-    rps,
-    rpmPeak,
-    rpmCap,
-    rph,
-    safeRph,
-    etaEmptySec,
-    samplesCount: samples.length
+    liveRate: {
+      rpm,
+      rps,
+      rpmPeak,
+      rpmCap,
+      rph,
+      safeRph,
+      etaEmptySec,
+      samplesCount: samples.length
+    },
+    liveSpend
   }
 }
 
@@ -1067,12 +1166,12 @@ async function recordAndComputeLiveRate(
     const base = { resetAt, updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, lang, version: PLUGIN_VERSION }
     if (!key) {
       rec('warn', 'no OpenRouter key set')
-      return { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+      return { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
     }
     try {
       const res = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${key}` } })
       if (!res.ok) {
-        return { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+        return { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
       }
       const j = await res.json()
       const d = j.data || {}
@@ -1089,7 +1188,7 @@ async function recordAndComputeLiveRate(
         limitRemaining: numOrNull(d.limit_remaining)
       }
       const rpmCap = resolveRpmCap(d)
-      const liveRate = await recordAndComputeLiveRate(orca, now, used, remaining, limit, resetAt, rpmCap)
+      const { liveRate, liveSpend } = await recordAndComputeLiveRate(orca, now, used, remaining, limit, resetAt, rpmCap, keyUsage)
       return {
         ok: true,
         used,
@@ -1099,12 +1198,13 @@ async function recordAndComputeLiveRate(
         isFreeTier: !!d.is_free_tier,
         keyUsage,
         liveRate,
+        liveSpend,
         ...base,
         effectiveMode: effective(remaining, manualMode, thresholds)
       }
     } catch (e) {
       rec('error', 'quota.get failed: ' + String(e))
-      return { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+      return { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
     }
   })
 }

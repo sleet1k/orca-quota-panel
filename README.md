@@ -2,8 +2,8 @@
 
 English | [Русский](README.ru.md) | [简体中文](README.zh.md)
 
-A right-sidebar panel for [Orca](https://orca.com) that keeps an eye on your free
-[OpenRouter](https://openrouter.ai) daily request limit so you don't burn it too early.
+A right-sidebar panel for [Orca](https://orca.com) that monitors both your free
+[OpenRouter](https://openrouter.ai) daily request limit (RPD) and your paid USD balance, spend rate, and runway.
 
 ![OpenRouter Quota panel in English](assets/preview-en.png)
 
@@ -13,10 +13,12 @@ A right-sidebar panel for [Orca](https://orca.com) that keeps an eye on your fre
   remaining-quota progress bar, threshold ticks, and a live countdown to the 00:00 UTC reset
   (hover to see the reset time in **your local timezone**).
 - **Three modes + Auto** — **Turbo**, **Balance**, and **Eco**, plus **Auto** which picks a mode
-  from your remaining quota thresholds. The header also shows the current version badge (`v1.2.0`).
-- **Statistics (Tier 1 + Tier 2)** — collapsible **Statistics** section with manual refresh, instant `ⓘ` metric tooltips on every KPI tile, token chip, model/provider block, and 30-day chart, designed for free-tier (`$0.00`) request & rate monitoring:
-  - **Tier 1 (out of the box, no Management Key needed)** — live **Rate** (`req/min`, `req/s`, utilization bar against `rpmCap`), **Burn (1h)** (`req/h` + today's peak RPM), **Safe pace** (`req/h` until 00:00 UTC reset), and **Forecast** (`~Xh Ym` until empty / `Lasts to reset` / `Idle`), computed from a rolling 24h sample buffer in plugin storage, plus a compact secondary USD key spend line.
-  - **Tier 2 (optional Management Key)** — paste a standard OpenRouter Management API Key in **API keys** (`openrouter.ai/settings/keys`; Personal Accounts only issue Read/Write keys, `read-only` scope requires an Organization). The plugin enforces a **strict read-only `GET` allowlist** (`/api/v1/activity` and `/api/v1/credits` only), encrypts the key at rest (AES-256-GCM), and never exports it to `key.txt`. Includes a **`Requests | Tokens | USD`** toggle (defaulting to `Requests`), 4 KPI tiles, token breakdown (`Prompt`, `Completion`, `Cached %`, `Reasoning`), Top-8 models (free `$0.00` models rank #1 by requests), Top-5 providers strip, 30-day daily SVG bar chart (5-minute cache + HTTP 429 backoff), and distinct HTTP `401` (invalid/expired/revoked key) vs `403` (insufficient permissions) callouts with a quick jump button to **API keys**.
+  from your remaining quota thresholds. The header also shows the current version badge (`v1.3.0`).
+- **Statistics (Tier 1 + Tier 2)** — collapsible **Statistics** section with manual refresh, instant `ⓘ` metric tooltips on every KPI tile, token/cost chip, model/provider block, and 30-day chart, designed for **both** free-tier (`$0.00`) request/rate monitoring and paid-balance USD analytics:
+  - **Tier 1 (out of the box, no Management Key needed)** — dual-mode **`Requests (RPD)` | `Spend ($)`** toggle in the sub-header (persisted in `localStorage`, auto-defaults to `Requests (RPD)` for free-tier keys and `Spend ($)` when monthly spend >= `$1.00`):
+    - **`Requests (RPD)`**: live **Rate** (`req/min`, `req/s`, utilization bar against `rpmCap`), **Burn (1h)** (`req/h` + today's peak RPM), **Safe pace** (`req/h` until 00:00 UTC reset), and **Forecast** (`~Xh Ym` until empty / `Lasts to reset` / `Idle`), plus a compact USD spend line.
+    - **`Spend ($)`**: 4 USD KPI tiles — **Today** (`usage_daily` + live `~$X.XX/h` burn rate), **Week** (`usage_weekly` + `avg $X.XX/d` over elapsed UTC week days), **Month** (`usage_monthly` + all-time total), and **Key limit / Balance runway** (`$remaining / $limit` with utilization bar & runway, or account balance runway, or `No key limit`), plus a compact live RPD status line.
+  - **Tier 2 (optional Management Key)** — paste a standard OpenRouter Management API Key in **API keys** (`openrouter.ai/settings/keys`; Personal Accounts only issue Read/Write keys, `read-only` scope requires an Organization). The plugin enforces a **strict read-only `GET` allowlist** (`/api/v1/activity` and `/api/v1/credits` only), encrypts the key at rest (AES-256-GCM), and never exports it to `key.txt`. Includes a **`Requests | Tokens | USD`** toggle (persisted in `localStorage`, smart auto-default by `spend30d >= $1.00`), 4 KPI tiles (including **Balance / Spend** with active-day runway `~Xd`), token breakdown (`Prompt`, `Completion`, `Cached %`, `Reasoning`) plus **cost efficiency chips** (`$/req` and `$/1M tok` when `spend30d > 0`), Top-8 models and Top-5 providers dynamically sorted and formatted by the active metric (`Requests | Tokens | USD`), 30-day daily SVG bar chart (5-minute cache + HTTP 429 backoff), and distinct HTTP `401` vs `403` callouts.
 - **Settings modal (mode thresholds)** — click the gear icon in the header for a visual 3-zone editor with a live proportional bar, two boundary sliders + number inputs (**Eco / Balance** and **Balance / Turbo**), a live 3-zone summary list, **Reset defaults**, and **Save thresholds** (enabled when dirty).
 - **API keys (API key + Management Key)** — unified collapsible **API keys** section with `API ●` / `Mgmt ●` header status badges:
   - **OpenRouter API key** (or `key.txt`) encrypted at rest (AES-256-GCM, machine-local derived key), hidden until revealed with a local PIN (SHA-256 hash), with one-click copy and auto-hide after 30 s or on collapse.

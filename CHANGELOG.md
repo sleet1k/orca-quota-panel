@@ -4,6 +4,25 @@ All notable changes to the OpenRouter Quota Panel are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-11-30
+
+### Added
+- **Tier 1 Dual-Mode Live Monitor (`Requests (RPD)` | `Spend ($)`)**:
+  - Added a 2-pill toggle in the Tier 1 sub-header (`Requests (RPD)` | `Spend ($)` / `Запросы (RPD)` | `Баланс ($)` / `请求 (RPD)` | `消费 ($)`) persisted in `localStorage`, with smart auto-default (`Requests (RPD)` when monthly key spend < `$1.00`, `Spend ($)` when >= `$1.00`).
+  - Extended rolling `rateSamples` in `src/worker.ts` to capture `usageDaily` (USD) and added `liveSpend: LiveSpendStats` (`usdPerHour`, `weekAvgPerDay`, `keyLimitPctRemaining`, `keyLimitRunwayDays`) to `quota.get` in `src/protocol.ts`.
+  - Added 4 USD KPI tiles in **`Spend ($)`** mode (**Today** with live `$/h`, **Week** with `avg $/d` over elapsed UTC week days, **Month** with all-time total, and **Key limit / Balance runway** with utilization bar or account runway) plus a compact RPD status line.
+- **Tier 2 Paid + Free 30-Day Analytics Enhancements**:
+  - Persisted the `Requests | Tokens | USD` tab in `localStorage` with smart auto-default (`USD` when `spend30d >= $1.00`, `Requests` otherwise).
+  - Extended `AnalyticsData`, `AnalyticsTopModel`, and `AnalyticsTopProvider` with `avgSpendPerActiveDay`, `avgCostPerReq`, `avgCostPer1MTokens`, `runwayDays`, `spendSharePct`, and `tokenSharePct`.
+  - Added balance runway (`· ~Xd`) to the **Balance / Spend** tile and compact **cost efficiency chips** (`$/req`, `$/1M tok`) when `spend30d > 0`.
+  - Updated **Top Models (30d)** and **Top Providers (30d)** to sort and format dynamically by the active metric (`Requests`, `Tokens`, or `USD`).
+  - Added full EN/RU/ZH localization and `ⓘ` tooltips for all new metrics.
+- Added unit tests in `src/worker.test.ts` for `liveSpend` and paid `aggregateAnalytics` metrics.
+
+### Changed
+- Bumped `orca-plugin.json` version to `1.3.0` and updated description to cover both free-tier RPD monitoring and paid balance/spend analytics.
+- Regenerated dark-theme screenshots (`assets/preview-{en,ru,zh}.png`) and updated `README.md`, `README.ru.md`, `README.zh.md`, and `CHANGELOG.md`.
+
 ## [1.2.1] - 2026-11-30
 
 ### Added
@@ -75,6 +94,8 @@ First public release.
 - Interface in English, Russian and Chinese.
 - Public documentation and screenshots; MIT license.
 
+[1.3.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.3.0
+[1.2.1]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.2.1
 [1.2.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.2.0
 [1.1.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.1.0
 [1.0.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.0.0

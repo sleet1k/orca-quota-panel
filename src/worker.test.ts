@@ -295,3 +295,100 @@ test('aggregateAnalytics ranks free $0.00 models #1 by requests', () => {
   assert.equal(res.topProviders[0].provider, 'Baidu')
   assert.equal(res.cacheHitPct, 50)
 })
+
+test('liveSpend computes usdPerHour, weekAvgPerDay, keyLimitPctRemaining, and keyLimitRunwayDays', async () => {
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+
+  const origFetch = globalThis.fetch
+  const origNow = Date.now
+  const origKey = process.env.OPENROUTER_API_KEY
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-test-paid'
+
+  // 2026-12-02 is Wednesday (UTC day 3 -> elapsedDaysInWeek = 3)
+  let nowMs = Date.UTC(2026, 11, 2, 10, 0, 0)
+  Date.now = () => nowMs
+  let usageDaily = 1.5
+  let limit: number | null = 50
+  let limitRemaining: number | null = 25
+
+  globalThis.fetch = (async () => {
+    return new Response(JSON.stringify({
+      data: {
+        free_model_daily_requests: { used: 0, limit: 1000, remaining: 1000 },
+        usage_daily: usageDaily,
+        usage_weekly: 9.0,
+        usage_monthly: 24.0,
+        usage: 120.0,
+        limit,
+        limit_remaining: limitRemaining,
+        is_free_tier: false
+      }
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+
+  try {
+    const r1 = await worker.request('quota.get', {})
+    assert.equal(r1.ok, true)
+    assert.equal(r1.liveSpend.usdPerHour, null)
+    assert.equal(r1.liveSpend.weekAvgPerDay, 3) // 9.0 / 3 = 3.0
+    assert.equal(r1.liveSpend.keyLimitPctRemaining, 50) // 25 / 50 * 100
+    assert.equal(r1.liveSpend.keyLimitRunwayDays, 8.3) // 25 / max(1.5, 3) = 8.333 -> 8.3
+
+    // Advance 3 minutes and spend +0.15 USD -> $3.00/h
+    nowMs += 3 * 60_000
+    usageDaily = 1.65
+    const r2 = await worker.request('quota.get', {})
+    assert.equal(r2.liveSpend.usdPerHour, 3)
+
+    // Advance 2 minutes with no spend -> rolling 5-min window still averages $1.80/h
+    nowMs += 2 * 60_000
+    const r3 = await worker.request('quota.get', {})
+    assert.equal(r3.liveSpend.usdPerHour, 1.8)
+
+    // Advance 16 minutes (past 15-min window) with no spend -> idle 0 USD/h
+    nowMs += 16 * 60_000
+    const r4 = await worker.request('quota.get', {})
+    assert.equal(r4.liveSpend.usdPerHour, 0)
+
+    // No key limit -> null pct & runway
+    nowMs += 60_000
+    limit = null
+    limitRemaining = null
+    const r5 = await worker.request('quota.get', {})
+    assert.equal(r5.liveSpend.keyLimitPctRemaining, null)
+    assert.equal(r5.liveSpend.keyLimitRunwayDays, null)
+  } finally {
+    Date.now = origNow
+    globalThis.fetch = origFetch
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+  }
+})
+
+test('aggregateAnalytics computes paid cost efficiency, runwayDays, spendSharePct, and tokenSharePct', () => {
+  const res = aggregateAnalytics(
+    { data: { total_credits: 50, total_usage: 20 } }, // balance = 30
+    {
+      data: [
+        { date: '2026-11-28', model: 'anthropic/claude-3.5-sonnet', provider_name: 'Anthropic', usage: 4.5, requests: 100, prompt_tokens: 700000, completion_tokens: 300000 },
+        { date: '2026-11-29', model: 'openai/gpt-4o', provider_name: 'OpenAI', usage: 1.5, requests: 200, prompt_tokens: 800000, completion_tokens: 200000 }
+      ]
+    },
+    Date.UTC(2026, 10, 29, 12, 0, 0)
+  )
+  // spend30d = 6.0, activeDays = 2 -> avgSpendPerActiveDay = 3.0 -> runwayDays = 30 / 3 = 10
+  assert.equal(res.spend30d, 6)
+  assert.equal(res.avgSpendPerActiveDay, 3)
+  assert.equal(res.avgCostPerReq, 0.02) // 6 / 300
+  assert.equal(res.avgCostPer1MTokens, 3) // (6 / 2_000_000) * 1_000_000 = 3
+  assert.equal(res.runwayDays, 10)
+  // topModels[0] is gpt-4o (200 req), topModels[1] is claude-3.5-sonnet (100 req)
+  assert.equal(res.topModels[0].spendSharePct, 25) // 1.5 / 6 = 25%
+  assert.equal(res.topModels[0].tokenSharePct, 50) // 1M / 2M = 50%
+  assert.equal(res.topModels[1].spendSharePct, 75) // 4.5 / 6 = 75%
+  assert.equal(res.topModels[1].tokenSharePct, 50)
+  assert.equal(res.topProviders[0].spendSharePct, 25)
+  assert.equal(res.topProviders[1].spendSharePct, 75)
+})

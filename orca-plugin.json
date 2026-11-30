@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "quota-panel",
   "name": "Quota Panel",
-  "version": "1.2.0",
-  "description": "Monitor your free OpenRouter daily limit (requests per day, daily reset shown in your local time) and 30-day usage statistics with Turbo / Balance / Eco modes. Interface in English, Russian and Chinese.",
+  "version": "1.3.0",
+  "description": "Monitor both free-tier OpenRouter daily limits (RPD, live RPM/RPH pace, 00:00 UTC reset in local time) and paid USD balance, live spend burn rate, runway, and 30-day model/provider analytics. Interface in English, Russian and Chinese.",
   "engines": {
     "orca": ">=1.4.246"
   },

@@ -37,17 +37,26 @@ export interface LiveRateStats {
   samplesCount: number // number of recorded samples today
 }
 
+export interface LiveSpendStats {
+  usdPerHour: number | null // live USD burn rate over recent rolling window (null until >= 2 samples or 0 when idle)
+  weekAvgPerDay: number // estimated average USD/day from usage_weekly over elapsed days of the current UTC week (Monday=1..Sunday=7)
+  keyLimitPctRemaining: number | null // percentage of key USD limit remaining (limitRemaining / limit * 100, or null if no limit)
+  keyLimitRunwayDays: number | null // projected days until key limitRemaining hits 0 based on max(usage_daily, weekAvgPerDay) (or null if idle/no limit)
+}
+
 export interface AnalyticsTopModel {
   model: string
   provider: string
   requests: number
   requestSharePct: number
   tokens: number
+  tokenSharePct: number
   promptTokens: number
   completionTokens: number
   cachedTokens: number
   reasoningTokens: number
   spend: number
+  spendSharePct: number
 }
 
 export interface AnalyticsTopProvider {
@@ -55,7 +64,9 @@ export interface AnalyticsTopProvider {
   requests: number
   requestSharePct: number
   tokens: number
+  tokenSharePct: number
   spend: number
+  spendSharePct: number
 }
 
 export interface AnalyticsDailyPoint {
@@ -80,6 +91,10 @@ export interface AnalyticsData {
   totalRequests: number
   activeDays: number
   avgRequestsPerActiveDay: number
+  avgSpendPerActiveDay: number
+  avgCostPerReq: number
+  avgCostPer1MTokens: number
+  runwayDays: number | null
   todayRequests: number
   peakDay: AnalyticsPeakDay | null
   totalTokens: number
@@ -133,6 +148,7 @@ declare module 'orca' {
         hasMgmtKey: boolean
         keyUsage: KeyUsageStats
         liveRate: LiveRateStats
+        liveSpend: LiveSpendStats
         modeConfigs: ModeConfigs
         lang: Lang | null // сохранённый язык вручную, иначе null (автоопределение)
         version?: string
