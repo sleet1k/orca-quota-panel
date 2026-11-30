@@ -496,7 +496,7 @@
         configFail: 'Save failed',
         logsTitle: 'Logs',
         cfCron: 'Period, min',
-        skillInfo: 'The quota-aware-planning skill checks your OpenRouter daily RPD balance on a cron schedule, estimates a safe burn rate, and dynamically adjusts the bot load so the limit is not exhausted early.',
+        skillInfo: 'Optional (for Orca bots / OpenCode users only). Quota Panel works standalone without installing this skill. When installed, quota-aware-planning checks your OpenRouter daily RPD balance on a cron schedule and adjusts bot load.',
         cfgInfo: 'Saved to ~/.orca/bots/bot/skills/quota-aware-planning/config.json. A background worker reads these values every N minutes, compares the remaining quota with the work window, and caps parallel workers, RPM and reasoning effort.',
         cfCronHint: 'How often the automation wakes the bot (cronMinutes). Creates an Orca automation.',
         cfMaxW: 'Max workers',
@@ -518,6 +518,7 @@
         clearLogs: 'Clear',
         installedBadge: 'Installed',
         installTitle: 'Skill',
+        skillOptional: '(optional)',
         leftShort: 'left',
         close: 'Close',
         balMin: 'Min balance',
@@ -699,7 +700,7 @@
         configFail: 'Не удалось сохранить',
         logsTitle: 'Логи',
         cfCron: 'Период, мин',
-        skillInfo: 'Скилл quota-aware-planning по cron-расписанию проверяет остаток дневной квоты RPD OpenRouter, рассчитывает безопасную скорость расхода и динамически регулирует нагрузку бота, чтобы не сжечь лимит раньше времени.',
+        skillInfo: 'Опционально (только для ботов Orca / OpenCode). Quota Panel работает автономно без установки этого скилла. При установке quota-aware-planning по cron проверяет остаток RPD и регулирует нагрузку ботов.',
         cfgInfo: 'Сохраняется в ~/.orca/bots/bot/skills/quota-aware-planning/config.json. Фоновый воркер каждые N минут читает эти параметры, сверяет остаток квоты с окном работы и ограничивает параллельных воркеров, RPM и усилие размышления.',
         cfCronHint: 'Как часто автоматизация будит бота (cronMinutes). Создаёт автоматизацию Orca.',
         cfMaxW: 'Макс. воркеров',
@@ -720,6 +721,7 @@
         clearLogs: 'Очистить',
         installedBadge: 'Установлен',
         installTitle: 'Скилл',
+        skillOptional: '(опционально)',
         leftShort: 'осталось',
         close: 'Закрыть',
         balMin: 'Мин. остаток баланса',
@@ -901,7 +903,7 @@
         configFail: '保存失败',
         logsTitle: '日志',
         cfCron: '周期（分钟）',
-        skillInfo: 'quota-aware-planning 技能按计划（cron）检查 OpenRouter 每日 RPD 余额，估算安全消耗速率，并动态调整机器人负载，避免过早耗尽额度。',
+        skillInfo: '可选（仅适用于 Orca 机器人 / OpenCode 用户）。Quota Panel 无需安装此技能即可独立使用。安装后，quota-aware-planning 会按计划检查 OpenRouter 每日 RPD 余额并动态调整机器人负载。',
         cfgInfo: '保存到 ~/.orca/bots/bot/skills/quota-aware-planning/config.json。后台工作器每 N 分钟读取这些参数，将剩余额度与工作窗口比较，并限制并行工作器、RPM 和推理强度。',
         cfCronHint: '自动化唤醒机器人的频率（cronMinutes）。会创建 Orca 自动化。',
         cfMaxW: '最大工作器',
@@ -922,6 +924,7 @@
         clearLogs: '清除',
         installedBadge: '已安装',
         installTitle: '技能',
+        skillOptional: '(可选)',
         leftShort: '剩余',
         close: '关闭',
         balMin: '均衡最小剩余',
@@ -1710,7 +1713,7 @@
 
       return '' +
         '<div class="sect ' + (sectOpen.skill ? 'open' : '') + '" data-sect="skill">' +
-          '<div class="sect-head" data-sect-head="skill"><span>' + L.installTitle + ' <i class="info" data-tip="' + esc(L.skillInfo) + '">i</i></span>' +
+          '<div class="sect-head" data-sect-head="skill"><span>' + L.installTitle + ' <span style="font-weight:400;font-size:11px;color:var(--orca-muted,#71717a)">' + L.skillOptional + '</span> <i class="info" data-tip="' + esc(L.skillInfo) + '">i</i></span>' +
             '<span class="head-right">' + (q._installedPath ? '<span class="ok-badge">✓ ' + L.installedBadge + '</span>' : '') +
             '<span class="chev">▶</span></span></div>' +
           '<div class="sect-body">' +

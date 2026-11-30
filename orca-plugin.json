@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "quota-panel",
   "name": "Quota Panel",
-  "version": "1.3.0",
-  "description": "Monitor both free-tier OpenRouter daily limits (RPD, live RPM/RPH pace, 00:00 UTC reset in local time) and paid USD balance, live spend burn rate, runway, and 30-day model/provider analytics. Interface in English, Russian and Chinese.",
+  "version": "1.3.1",
+  "description": "Track OpenRouter free-tier RPD & live RPM pace plus paid USD balance, runway, and 30-day model analytics in Orca's sidebar. Works standalone (EN/RU/ZH).",
   "engines": {
     "orca": ">=1.4.246"
   },
@@ -13,6 +13,10 @@
   "license": "MIT",
   "repository": "https://github.com/sleet1k/orca-quota-panel",
   "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Quota Panel for Orca showing OpenRouter free-tier RPD & live RPM pace, paid USD balance & runway, and 30-day model analytics"
+  },
   "screenshots": [
     {
       "path": "assets/preview-en.png",

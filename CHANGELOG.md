@@ -4,6 +4,17 @@ All notable changes to the OpenRouter Quota Panel are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-01
+
+### Added
+- **Marketplace cover banner (`assets/cover.png`)**: added a custom `1600x1000` dark-theme marketplace cover banner and configured `"cover"` in `orca-plugin.json`.
+
+### Changed
+- **Standalone onboarding & docs**:
+  - Added an `(optional)` / `(опционально)` / `(可选)` hint and clearer standalone tooltip on the **Skill** section header in `src/panel.html`.
+  - Updated `README.md`, `README.ru.md`, and `README.zh.md` with the cover banner, 1-click Marketplace install instructions, and a standalone Quick Start guide.
+  - Bumped `orca-plugin.json` version to `1.3.1` and polished the marketplace `description`.
+
 ## [1.3.0] - 2026-11-30
 
 ### Added
@@ -94,6 +105,7 @@ First public release.
 - Interface in English, Russian and Chinese.
 - Public documentation and screenshots; MIT license.
 
+[1.3.1]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.3.1
 [1.3.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.3.0
 [1.2.1]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.2.1
 [1.2.0]: https://github.com/sleet1k/orca-quota-panel/releases/tag/v1.2.0

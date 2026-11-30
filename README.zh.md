@@ -2,8 +2,12 @@
 
 [English](README.md) | [Русский](README.ru.md) | 简体中文
 
-用于 [Orca](https://orca.com) 的右侧边栏面板，同时监控 [OpenRouter](https://openrouter.ai) 的每日免费请求额度 (RPD)
-以及付费账户的 USD 余额、实时消费速率和可用天数。
+![Orca 的 Quota Panel](assets/cover.png)
+
+用于 [Orca](https://orca.com) 的独立右侧边栏面板，同时监控 [OpenRouter](https://openrouter.ai) 的每日免费请求额度 (RPD)
+以及付费账户的 USD 余额、实时消费速率和可用天数 — **无需配置机器人或代理即可使用**。
+
+## 截图
 
 ![OpenRouter Quota 面板（中文）](assets/preview-zh.png)
 
@@ -31,14 +35,26 @@
 
 ## 安装
 
-在 Orca 中：**设置 → 插件 → 添加插件 → 从 Git URL**，然后粘贴本仓库地址：
+### 市场一键安装（推荐）
+
+点击 [onorca.dev/plugins/sleet1k/orca-quota-panel](https://onorca.dev/plugins/sleet1k/orca-quota-panel) 上的 **Open in Orca** — 或在 Orca 中打开 **设置 → 插件 → Community**，搜索 **`Quota Panel`** 并点击 **Install**（按提示批准授权）。
+
+### 备选方式（Git URL）
+
+在 Orca 中：**设置 → 插件 → 添加插件 → 从 Git URL** → 粘贴：
 
 ```
 https://github.com/sleet1k/orca-quota-panel.git
 ```
 
-首次运行时 Orca 会请求授权（插件会运行一个小型 worker 并存储自己的数据），之后 **Quota Panel** 会
-出现在右侧边栏。
+首次运行时 Orca 会请求授权（插件会运行一个小型 worker 并存储自己的数据），之后 **Quota Panel** 会出现在右侧边栏。
+
+## 快速开始（独立运行 — 无需机器人或代理）
+
+1. 在 Orca 右侧边栏打开 **Quota Panel**。
+2. 展开 **API 密钥**，粘贴任意 OpenRouter API 密钥（`sk-or-v1-...`，免费或付费均可），点击 **保存** — 实时 RPD/RPM 与 USD 消费数据将立即显示。
+3. *（可选）* 在 **API 密钥** 中添加 OpenRouter Management Key，解锁 30 天模型与提供商分析。
+4. *（可选 — 仅适用于 Orca 机器人 / OpenCode 用户）* 仅当需要 AI 代理自动读取配额并控制并发工作器时才需要展开 **技能（可选）**；普通用户可完全忽略此部分。
 
 ## 数据与隐私
 

@@ -2,8 +2,12 @@
 
 English | [Русский](README.ru.md) | [简体中文](README.zh.md)
 
-A right-sidebar panel for [Orca](https://orca.com) that monitors both your free
-[OpenRouter](https://openrouter.ai) daily request limit (RPD) and your paid USD balance, spend rate, and runway.
+![Quota Panel for Orca](assets/cover.png)
+
+A standalone right-sidebar panel for [Orca](https://orca.com) that monitors both your free
+[OpenRouter](https://openrouter.ai) daily request limit (RPD) and your paid USD balance, spend rate, and runway — **no bots or agents required**.
+
+## Screenshots
 
 ![OpenRouter Quota panel in English](assets/preview-en.png)
 
@@ -33,14 +37,26 @@ A right-sidebar panel for [Orca](https://orca.com) that monitors both your free
 
 ## Install
 
-In Orca: **Settings → Plugins → Add Plugin → From Git URL**, then paste this repository's URL:
+### 1-Click Marketplace Install (Recommended)
+
+Click **Open in Orca** on [onorca.dev/plugins/sleet1k/orca-quota-panel](https://onorca.dev/plugins/sleet1k/orca-quota-panel) — or in Orca go to **Settings → Plugins → Community**, search **`Quota Panel`**, and click **Install** (approve when prompted).
+
+### Alternative (Git URL)
+
+In Orca: **Settings → Plugins → Add Plugin → From Git URL** → paste:
 
 ```
 https://github.com/sleet1k/orca-quota-panel.git
 ```
 
-Orca asks for approval the first time (the plugin runs a small worker and stores its own data), then
-the **Quota Panel** appears in the right sidebar.
+Orca asks for approval the first time (the plugin runs a small worker and stores its own data), then **Quota Panel** appears in the right sidebar.
+
+## Quick Start (Standalone — No Bots or Agents Required)
+
+1. Open **Quota Panel** in Orca's right sidebar.
+2. Expand **API keys**, paste any OpenRouter API key (`sk-or-v1-...`, free or paid), and click **Save** — live RPD/RPM and USD spend appear immediately.
+3. *(Optional)* Add an OpenRouter Management Key in **API keys** to unlock 30-day model/provider analytics.
+4. *(Optional — for Orca bots / OpenCode users only)* Expand **Skill** if you want your AI agents to read quota status and pace workers automatically; regular users can ignore this section completely.
 
 ## Data & privacy
 
