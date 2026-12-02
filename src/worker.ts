@@ -4,16 +4,20 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type {
   AnalyticsDailyPoint,
   AnalyticsData,
+  AnalyticsGranularity,
   AnalyticsPeakDay,
+  AnalyticsRange,
+  AnalyticsSource,
   AnalyticsTopModel,
   AnalyticsTopProvider,
   KeyUsageStats,
   LiveRateStats,
   LiveSpendStats,
+  PluginRequests,
   SkillStatus,
   SkillTargetStatus
 } from './protocol'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -176,6 +180,64 @@ function decryptKey(blob: string): string | null {
   }
 }
 
+// --- Cross-install encrypted vault (~/.orca/quota-panel/vault.enc) ---
+interface VaultPayload {
+  orKeyEnc?: string
+  orMgmtKeyEnc?: string
+  pinHash?: string
+}
+
+function getVaultPath(): string {
+  const override = process.env.QUOTA_PANEL_VAULT_PATH
+  if (override && override.trim()) return override.trim()
+  return join(homedir(), '.orca', 'quota-panel', 'vault.enc')
+}
+
+function readVault(): VaultPayload {
+  try {
+    const vp = getVaultPath()
+    if (!existsSync(vp)) return {}
+    const blob = readFileSync(vp, 'utf-8').trim()
+    if (!blob) return {}
+    const dec = decryptKey(blob)
+    if (!dec) return {}
+    const parsed = JSON.parse(dec)
+    if (parsed && typeof parsed === 'object') return parsed as VaultPayload
+  } catch { /* ignore */ }
+  return {}
+}
+
+function writeVault(payload: VaultPayload): void {
+  try {
+    const vp = getVaultPath()
+    const clean: VaultPayload = {}
+    if (payload.orKeyEnc) clean.orKeyEnc = payload.orKeyEnc
+    if (payload.orMgmtKeyEnc) clean.orMgmtKeyEnc = payload.orMgmtKeyEnc
+    if (payload.pinHash) clean.pinHash = payload.pinHash
+    if (!clean.orKeyEnc && !clean.orMgmtKeyEnc && !clean.pinHash) {
+      rmSync(vp, { force: true })
+      return
+    }
+    mkdirSync(dirname(vp), { recursive: true })
+    const encrypted = encryptKey(JSON.stringify(clean))
+    writeFileSync(vp, encrypted, { encoding: 'utf-8', mode: 0o600 })
+    if (process.platform !== 'win32') {
+      try { chmodSync(vp, 0o600) } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+}
+
+function updateVault(patch: { orKeyEnc?: string | null; orMgmtKeyEnc?: string | null; pinHash?: string | null }): void {
+  const cur = readVault()
+  if (patch.orKeyEnc === null) delete cur.orKeyEnc
+  else if (typeof patch.orKeyEnc === 'string' && patch.orKeyEnc) cur.orKeyEnc = patch.orKeyEnc
+  if (patch.orMgmtKeyEnc === null) delete cur.orMgmtKeyEnc
+  else if (typeof patch.orMgmtKeyEnc === 'string' && patch.orMgmtKeyEnc) cur.orMgmtKeyEnc = patch.orMgmtKeyEnc
+  if (patch.pinHash === null) delete cur.pinHash
+  else if (typeof patch.pinHash === 'string' && patch.pinHash) cur.pinHash = patch.pinHash
+  writeVault(cur)
+}
+
 // Write the plaintext key to key.txt so the bash skill (check.sh) can read it.
 function writeKeyTxt(key: string): void {
   try { mkdirSync(SKILL_DIR, { recursive: true }); writeFileSync(KEY_FILE, key, 'utf-8') } catch { /* ignore */ }
@@ -193,6 +255,21 @@ async function loadKey(orca: OrcaWorkerApi): Promise<{ key: string | null; fromT
     }
   } catch {
     /* ignore */
+  }
+  // Cross-install encrypted vault fallback (re-hydrates orca.storage).
+  const vault = readVault()
+  if (vault.orKeyEnc) {
+    const dec = decryptKey(vault.orKeyEnc)
+    if (dec) {
+      try { await orca.storage.set('orKeyEnc', vault.orKeyEnc) } catch { /* ignore */ }
+      if (vault.pinHash) {
+        try {
+          const existingPin = await orca.storage.get('pinHash')
+          if (!existingPin) await orca.storage.set('pinHash', vault.pinHash)
+        } catch { /* ignore */ }
+      }
+      return { key: dec, fromTxt: false }
+    }
   }
   // Legacy plaintext (migration).
   try {
@@ -220,34 +297,165 @@ async function loadMgmtKey(orca: OrcaWorkerApi): Promise<string | null> {
       if (dec) return dec
     }
   } catch { /* ignore */ }
+  const vault = readVault()
+  if (vault.orMgmtKeyEnc) {
+    const dec = decryptKey(vault.orMgmtKeyEnc)
+    if (dec) {
+      try { await orca.storage.set('orMgmtKeyEnc', vault.orMgmtKeyEnc) } catch { /* ignore */ }
+      if (vault.pinHash) {
+        try {
+          const existingPin = await orca.storage.get('pinHash')
+          if (!existingPin) await orca.storage.set('pinHash', vault.pinHash)
+        } catch { /* ignore */ }
+      }
+      return dec
+    }
+  }
   return null
 }
 
-const MGMT_ALLOWLIST = new Set([
+async function loadPinHash(orca: OrcaWorkerApi): Promise<string | null> {
+  try {
+    const h = await orca.storage.get('pinHash')
+    if (typeof h === 'string' && h) return h
+  } catch { /* ignore */ }
+  const vault = readVault()
+  if (vault.pinHash) {
+    try { await orca.storage.set('pinHash', vault.pinHash) } catch { /* ignore */ }
+    return vault.pinHash
+  }
+  return null
+}
+
+async function revealEncryptedKey(
+  orca: OrcaWorkerApi,
+  pin: string,
+  storageKey: 'orKeyEnc' | 'orMgmtKeyEnc',
+  vaultField: 'orKeyEnc' | 'orMgmtKeyEnc'
+): Promise<{ ok: boolean; key?: string; error?: string }> {
+  try {
+    const h = await loadPinHash(orca)
+    if (!h) return { ok: false, error: 'no-pin' }
+    if (sha256(String(pin || '').trim()) !== h) return { ok: false, error: 'bad-pin' }
+    let enc: string | null = null
+    try {
+      const s = await orca.storage.get(storageKey)
+      if (typeof s === 'string' && s) enc = s
+    } catch { /* ignore */ }
+    if (!enc) {
+      const vault = readVault()
+      if (vault[vaultField]) {
+        enc = vault[vaultField]!
+        try { await orca.storage.set(storageKey, enc) } catch { /* ignore */ }
+      }
+    }
+    if (!enc) return { ok: false, error: 'no-key' }
+    const dec = decryptKey(enc)
+    return dec ? { ok: true, key: dec } : { ok: false, error: 'decrypt-failed' }
+  } catch (e) {
+    return { ok: false, error: String(e) }
+  }
+}
+
+const MGMT_GET_ALLOWLIST = new Set([
   'https://openrouter.ai/api/v1/credits',
-  'https://openrouter.ai/api/v1/activity'
+  'https://openrouter.ai/api/v1/activity',
+  'https://openrouter.ai/api/v1/analytics/meta'
 ])
+const MGMT_POST_QUERY_URL = 'https://openrouter.ai/api/v1/analytics/query'
+
+export interface MgmtRequestOptions {
+  method?: string
+  body?: unknown
+  fetchImpl?: typeof fetch
+}
 
 /**
- * Strict read-only GET wrapper for OpenRouter Management API keys.
- * Rejects any URL outside the explicit /credits and /activity allowlist before calling fetch.
+ * Strict read-only request wrapper for OpenRouter Management API keys.
+ * Allows ONLY:
+ *   - GET https://openrouter.ai/api/v1/credits
+ *   - GET https://openrouter.ai/api/v1/activity
+ *   - GET https://openrouter.ai/api/v1/analytics/meta
+ *   - POST https://openrouter.ai/api/v1/analytics/query
+ * Rejects any other URL or HTTP method before calling fetch.
+ */
+export async function mgmtReadOnlyRequest(
+  url: string,
+  mgmtKey: string,
+  options: MgmtRequestOptions = {}
+): Promise<Response> {
+  const method = String(options.method || 'GET').toUpperCase()
+  const fetchImpl = options.fetchImpl || fetch
+  if (method === 'GET') {
+    if (!MGMT_GET_ALLOWLIST.has(url)) {
+      throw new Error(`mgmtReadOnlyRequest blocked non-allowlisted GET URL: ${url}`)
+    }
+    return fetchImpl(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${mgmtKey}` }
+    })
+  }
+  if (method === 'POST') {
+    if (url !== MGMT_POST_QUERY_URL) {
+      throw new Error(`mgmtReadOnlyRequest blocked non-allowlisted POST URL: ${url}`)
+    }
+    return fetchImpl(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${mgmtKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : '{}'
+    })
+  }
+  throw new Error(`mgmtReadOnlyRequest blocked disallowed HTTP method ${method} for ${url}`)
+}
+
+/**
+ * Backward-compatible GET-only wrapper for OpenRouter Management API keys.
  */
 export async function mgmtGetOnly(
   url: string,
   mgmtKey: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<Response> {
-  if (!MGMT_ALLOWLIST.has(url)) {
-    throw new Error(`mgmtGetOnly blocked non-allowlisted URL: ${url}`)
-  }
-  return fetchImpl(url, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${mgmtKey}` }
-  })
+  return mgmtReadOnlyRequest(url, mgmtKey, { method: 'GET', fetchImpl })
 }
 
-const ANALYTICS_TTL_MS = 5 * 60 * 1000
-let analyticsCache: { data: AnalyticsData; fetchedAt: number } | null = null
+export interface RangeSpec {
+  ms: number
+  granularity: AnalyticsGranularity
+  ttlMs: number
+  fallbackDays: number
+}
+
+const RANGE_SPECS: Record<AnalyticsRange, RangeSpec> = {
+  '30m': { ms: 30 * 60_000, granularity: 'minute', ttlMs: 2 * 60_000, fallbackDays: 1 },
+  '1h': { ms: 60 * 60_000, granularity: 'minute', ttlMs: 2 * 60_000, fallbackDays: 1 },
+  '6h': { ms: 6 * 3600_000, granularity: 'hour', ttlMs: 2 * 60_000, fallbackDays: 1 },
+  '24h': { ms: 24 * 3600_000, granularity: 'hour', ttlMs: 5 * 60_000, fallbackDays: 1 },
+  '48h': { ms: 48 * 3600_000, granularity: 'hour', ttlMs: 5 * 60_000, fallbackDays: 2 },
+  '7d': { ms: 7 * 86400_000, granularity: 'day', ttlMs: 5 * 60_000, fallbackDays: 7 },
+  '30d': { ms: 30 * 86400_000, granularity: 'day', ttlMs: 5 * 60_000, fallbackDays: 30 }
+}
+
+function normalizeRange(r?: string): AnalyticsRange {
+  if (r === '30m' || r === '1h' || r === '6h' || r === '24h' || r === '48h' || r === '7d' || r === '30d') {
+    return r
+  }
+  return '30d'
+}
+
+interface AnalyticsMetaInfo {
+  metrics: string[]
+  dimensions: string[]
+  timeDimension: string | null
+  fetchedAt: number
+}
+
+let analyticsCacheByRange: Partial<Record<AnalyticsRange, { data: AnalyticsData; fetchedAt: number }>> = {}
+let analyticsMetaCache: AnalyticsMetaInfo | null = null
+let latestCachedBalance: number | null = null
 let analyticsBackoffUntil = 0
 let analyticsBackoffCount = 0
 
@@ -269,13 +477,38 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
   return Math.min(300_000, 30_000 * Math.pow(2, Math.min(attempt, 4)))
 }
 
-export function aggregateAnalytics(creditsJson: any, activityJson: any, now: number): AnalyticsData {
+export function aggregateAnalytics(
+  creditsJson: any,
+  activityJson: any,
+  now: number,
+  range: AnalyticsRange = '30d',
+  source: AnalyticsSource = 'activity-fallback'
+): AnalyticsData {
+  const spec = RANGE_SPECS[range]
   const cd = (creditsJson && creditsJson.data) || {}
   const totalCredits = numOrNull(cd.total_credits)
   const totalUsage = numOrNull(cd.total_usage)
   const balance = totalCredits !== null && totalUsage !== null ? totalCredits - totalUsage : null
 
-  const rows: any[] = Array.isArray(activityJson && activityJson.data) ? activityJson.data : []
+  const rawRows: any[] = Array.isArray(activityJson && activityJson.data) ? activityJson.data : []
+  let rows = rawRows
+  if (range !== '30d' && rawRows.length > 0) {
+    // Filter to trailing UTC day window (fallbackDays) relative to today or latest available date.
+    const todayUtc = new Date(now).toISOString().slice(0, 10)
+    const dates = rawRows
+      .map((r) => (r && typeof r.date === 'string' ? r.date.slice(0, 10) : ''))
+      .filter(Boolean)
+      .sort()
+    const anchorStr = dates.length && dates[dates.length - 1] < todayUtc ? dates[dates.length - 1] : todayUtc
+    const anchorMs = Date.parse(anchorStr + 'T00:00:00Z')
+    const cutoffStr = Number.isFinite(anchorMs)
+      ? new Date(anchorMs - (spec.fallbackDays - 1) * 86400_000).toISOString().slice(0, 10)
+      : anchorStr
+    rows = rawRows.filter((r) => {
+      const d = r && typeof r.date === 'string' ? r.date.slice(0, 10) : ''
+      return !d || d >= cutoffStr
+    })
+  }
   let spend30d = 0
   let totalRequests = 0
   let promptTokens = 0
@@ -427,6 +660,9 @@ export function aggregateAnalytics(creditsJson: any, activityJson: any, now: num
   }
 
   return {
+    range,
+    granularity: spec.granularity,
+    source,
     balance,
     totalCredits,
     totalUsage,
@@ -435,6 +671,257 @@ export function aggregateAnalytics(creditsJson: any, activityJson: any, now: num
     activeDays,
     avgRequestsPerActiveDay,
     avgSpendPerActiveDay,
+    avgCostPerReq,
+    avgCostPer1MTokens,
+    runwayDays,
+    todayRequests,
+    peakDay,
+    totalTokens,
+    promptTokens,
+    completionTokens,
+    cachedTokens,
+    reasoningTokens,
+    cacheHitPct,
+    topModels,
+    topProviders,
+    dailySeries,
+    fetchedAt: now
+  }
+}
+
+function extractQueryRows(json: any): any[] {
+  if (!json || typeof json !== 'object') return []
+  if (Array.isArray(json.data?.rows)) return json.data.rows
+  if (Array.isArray(json.rows)) return json.rows
+  if (Array.isArray(json.data)) return json.data
+  return []
+}
+
+function pickMetric(m: any, ...keys: string[]): number {
+  if (!m || typeof m !== 'object') return 0
+  for (const k of keys) {
+    if (typeof m[k] === 'number' && Number.isFinite(m[k])) return m[k]
+  }
+  return 0
+}
+
+function pickDim(d: any, ...keys: string[]): string {
+  if (!d || typeof d !== 'object') return ''
+  for (const k of keys) {
+    if (typeof d[k] === 'string' && d[k].trim()) return d[k].trim()
+  }
+  return ''
+}
+
+export function aggregateAnalyticsQuery(
+  creditsJson: any,
+  breakdownJson: any,
+  seriesJson: any,
+  now: number,
+  range: AnalyticsRange
+): AnalyticsData {
+  const spec = RANGE_SPECS[range]
+  const cd = (creditsJson && creditsJson.data) || {}
+  const totalCredits = numOrNull(cd.total_credits)
+  const totalUsage = numOrNull(cd.total_usage)
+  const balance = totalCredits !== null && totalUsage !== null ? totalCredits - totalUsage : null
+
+  const bRows = extractQueryRows(breakdownJson)
+  const sRows = extractQueryRows(seriesJson)
+
+  let spend30d = 0
+  let totalRequests = 0
+  let promptTokens = 0
+  let completionTokens = 0
+  let cachedTokens = 0
+  let reasoningTokens = 0
+
+  interface ModelAcc extends AnalyticsTopModel {
+    providerReqs: Map<string, number>
+  }
+  const byModel = new Map<string, ModelAcc>()
+  const byProvider = new Map<string, { provider: string; requests: number; tokens: number; spend: number }>()
+  const byBucket = new Map<string, AnalyticsDailyPoint>()
+
+  for (const r of bRows) {
+    if (!r || typeof r !== 'object') continue
+    const m = r.metrics && typeof r.metrics === 'object' ? r.metrics : r
+    const d = r.dimensions && typeof r.dimensions === 'object' ? r.dimensions : r
+    const spend = pickMetric(m, 'total_cost', 'total_usage', 'usage', 'cost')
+    const reqs = pickMetric(m, 'request_count', 'requests')
+    const pTok = pickMetric(m, 'prompt_tokens')
+    const cTok = pickMetric(m, 'completion_tokens')
+    const cchTok = pickMetric(m, 'cached_tokens')
+    const rsnTok = pickMetric(m, 'reasoning_tokens')
+    const tokens = pTok + cTok
+
+    spend30d += spend
+    totalRequests += reqs
+    promptTokens += pTok
+    completionTokens += cTok
+    cachedTokens += cchTok
+    reasoningTokens += rsnTok
+
+    const slug = pickDim(d, 'model', 'model_permaslug') || 'unknown'
+    const rawProv = pickDim(d, 'provider', 'provider_name')
+    let prevM = byModel.get(slug)
+    if (!prevM) {
+      prevM = {
+        model: slug,
+        provider: rawProv,
+        requests: 0,
+        requestSharePct: 0,
+        tokens: 0,
+        tokenSharePct: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        cachedTokens: 0,
+        reasoningTokens: 0,
+        spend: 0,
+        spendSharePct: 0,
+        providerReqs: new Map()
+      }
+      byModel.set(slug, prevM)
+    }
+    prevM.spend += spend
+    prevM.requests += reqs
+    prevM.tokens += tokens
+    prevM.promptTokens += pTok
+    prevM.completionTokens += cTok
+    prevM.cachedTokens += cchTok
+    prevM.reasoningTokens += rsnTok
+    if (rawProv) {
+      prevM.providerReqs.set(rawProv, (prevM.providerReqs.get(rawProv) || 0) + reqs)
+      const prevP = byProvider.get(rawProv) || { provider: rawProv, requests: 0, tokens: 0, spend: 0 }
+      prevP.requests += reqs
+      prevP.tokens += tokens
+      prevP.spend += spend
+      byProvider.set(rawProv, prevP)
+    }
+
+    // If seriesRows wasn't provided separately, also check for bucket timestamp in breakdown rows.
+    if (sRows.length === 0) {
+      const ts = pickDim(d, 'timestamp', 'bucket', 'time', 'date')
+      if (ts) {
+        const key = spec.granularity === 'day' ? ts.slice(0, 10) : ts
+        const prevB = byBucket.get(key) || { date: key, requests: 0, tokens: 0, spend: 0 }
+        prevB.spend += spend
+        prevB.requests += reqs
+        prevB.tokens += tokens
+        byBucket.set(key, prevB)
+      }
+    }
+  }
+
+  for (const r of sRows) {
+    if (!r || typeof r !== 'object') continue
+    const m = r.metrics && typeof r.metrics === 'object' ? r.metrics : r
+    const d = r.dimensions && typeof r.dimensions === 'object' ? r.dimensions : r
+    const ts = pickDim(d, 'timestamp', 'bucket', 'time', 'date') || pickDim(r, 'timestamp', 'bucket', 'time', 'date')
+    if (!ts) continue
+    const spend = pickMetric(m, 'total_cost', 'total_usage', 'usage', 'cost')
+    const reqs = pickMetric(m, 'request_count', 'requests')
+    const pTok = pickMetric(m, 'prompt_tokens')
+    const cTok = pickMetric(m, 'completion_tokens')
+    const tokens = pTok + cTok
+    const key = spec.granularity === 'day' ? ts.slice(0, 10) : ts
+    const prevB = byBucket.get(key) || { date: key, requests: 0, tokens: 0, spend: 0 }
+    prevB.spend += spend
+    prevB.requests += reqs
+    prevB.tokens += tokens
+    byBucket.set(key, prevB)
+  }
+
+  // Fallback totals from breakdownJson.data.totals if breakdown rows were empty
+  const totals = breakdownJson?.data?.totals
+  if (totals && typeof totals === 'object' && bRows.length === 0) {
+    totalRequests = pickMetric(totals, 'request_count', 'requests')
+    spend30d = pickMetric(totals, 'total_cost', 'total_usage', 'usage', 'cost')
+    promptTokens = pickMetric(totals, 'prompt_tokens')
+    completionTokens = pickMetric(totals, 'completion_tokens')
+    cachedTokens = pickMetric(totals, 'cached_tokens')
+    reasoningTokens = pickMetric(totals, 'reasoning_tokens')
+  }
+
+  const totalTokens = promptTokens + completionTokens
+  const cacheHitPct = promptTokens > 0 ? Math.round((cachedTokens / promptTokens) * 1000) / 10 : 0
+
+  const topModels: AnalyticsTopModel[] = Array.from(byModel.values())
+    .map((m) => {
+      let bestProv = m.provider
+      let bestProvReqs = -1
+      for (const [prov, count] of m.providerReqs.entries()) {
+        if (count > bestProvReqs) { bestProv = prov; bestProvReqs = count }
+      }
+      if (!bestProv && m.model.includes('/')) bestProv = m.model.split('/')[0]
+      return {
+        model: m.model,
+        provider: bestProv,
+        requests: m.requests,
+        requestSharePct: totalRequests > 0 ? Math.round((m.requests / totalRequests) * 1000) / 10 : 0,
+        tokens: m.tokens,
+        tokenSharePct: totalTokens > 0 ? Math.round((m.tokens / totalTokens) * 100) : 0,
+        promptTokens: m.promptTokens,
+        completionTokens: m.completionTokens,
+        cachedTokens: m.cachedTokens,
+        reasoningTokens: m.reasoningTokens,
+        spend: m.spend,
+        spendSharePct: spend30d > 0 ? Math.round((m.spend / spend30d) * 100) : 0
+      }
+    })
+    .sort((a, b) => (b.requests - a.requests) || (b.tokens - a.tokens) || (b.spend - a.spend))
+    .slice(0, 8)
+
+  const topProviders: AnalyticsTopProvider[] = Array.from(byProvider.values())
+    .map((p) => ({
+      provider: p.provider,
+      requests: p.requests,
+      requestSharePct: totalRequests > 0 ? Math.round((p.requests / totalRequests) * 1000) / 10 : 0,
+      tokens: p.tokens,
+      tokenSharePct: totalTokens > 0 ? Math.round((p.tokens / totalTokens) * 100) : 0,
+      spend: p.spend,
+      spendSharePct: spend30d > 0 ? Math.round((p.spend / spend30d) * 100) : 0
+    }))
+    .sort((a, b) => (b.requests - a.requests) || (b.tokens - a.tokens) || (b.spend - a.spend))
+    .slice(0, 5)
+
+  const dailySeries = Array.from(byBucket.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-60)
+
+  const activeDays = dailySeries.filter((d) => d.requests > 0).length
+  const avgRequestsPerActiveDay = activeDays > 0 ? Math.round(totalRequests / activeDays) : 0
+  const daysSpan = Math.max(1 / 24, spec.ms / 86400_000)
+  const avgSpendPerDay = spend30d / Math.max(1, Math.min(daysSpan, activeDays || 1))
+  const avgCostPerReq = totalRequests > 0 ? spend30d / totalRequests : 0
+  const avgCostPer1MTokens = totalTokens > 0 ? (spend30d / totalTokens) * 1_000_000 : 0
+  const runwayDays = balance !== null && avgSpendPerDay > 0
+    ? Math.round((Math.max(0, balance) / avgSpendPerDay) * 10) / 10
+    : null
+  const todayUtc = new Date(now).toISOString().slice(0, 10)
+  const todayRequests = dailySeries
+    .filter((d) => d.date.slice(0, 10) === todayUtc)
+    .reduce((acc, d) => acc + d.requests, 0)
+
+  let peakDay: AnalyticsPeakDay | null = null
+  for (const d of dailySeries) {
+    if (!peakDay || d.requests > peakDay.requests || (d.requests === peakDay.requests && d.tokens > peakDay.tokens)) {
+      peakDay = { date: d.date, requests: d.requests, tokens: d.tokens, spend: d.spend }
+    }
+  }
+
+  return {
+    range,
+    granularity: spec.granularity,
+    source: 'analytics-api',
+    balance,
+    totalCredits,
+    totalUsage,
+    spend30d,
+    totalRequests,
+    activeDays,
+    avgRequestsPerActiveDay,
+    avgSpendPerActiveDay: avgSpendPerDay,
     avgCostPerReq,
     avgCostPer1MTokens,
     runwayDays,
@@ -605,19 +1092,29 @@ export default function activate(orca: OrcaWorkerApi): void {
     const k = key.trim()
     try {
       if (k) {
-        await orca.storage.set('orKeyEnc', encryptKey(k))
+        const enc = encryptKey(k)
+        await orca.storage.set('orKeyEnc', enc)
         await orca.storage.delete('orKey').catch(() => { /* ignore */ })
         writeKeyTxt(k) // export for the bash skill
         // Optionally set/rotate the PIN hash used to reveal the key.
+        let pinH: string | undefined
         if (typeof pin === 'string' && pin.trim()) {
-          await orca.storage.set('pinHash', sha256(pin.trim()))
+          pinH = sha256(pin.trim())
+          await orca.storage.set('pinHash', pinH)
           rec('info', 'reveal PIN set')
         }
+        updateVault({ orKeyEnc: enc, ...(pinH ? { pinHash: pinH } : {}) })
         rec('info', 'OpenRouter key saved (encrypted)')
       } else {
         await orca.storage.delete('orKeyEnc').catch(() => { /* ignore */ })
         await orca.storage.delete('orKey').catch(() => { /* ignore */ })
-        await orca.storage.delete('pinHash').catch(() => { /* ignore */ })
+        const hasMgmt = !!(await orca.storage.get('orMgmtKeyEnc').catch(() => null)) || !!readVault().orMgmtKeyEnc
+        if (!hasMgmt) {
+          await orca.storage.delete('pinHash').catch(() => { /* ignore */ })
+          updateVault({ orKeyEnc: null, pinHash: null })
+        } else {
+          updateVault({ orKeyEnc: null })
+        }
         try { rmSync(KEY_FILE, { force: true }) } catch { /* ignore */ }
         rec('warn', 'OpenRouter key cleared')
       }
@@ -628,34 +1125,35 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
-  // Whether a reveal PIN is set, and verify/reveal the key with it.
+  // Whether a reveal PIN is set, and verify/reveal keys with it.
   orca.panels.handle('quota.hasPin', async () => {
-    try { const h = await orca.storage.get('pinHash'); return { ok: true, hasPin: typeof h === 'string' && !!h } }
+    try { const h = await loadPinHash(orca); return { ok: true, hasPin: !!h } }
     catch { return { ok: true, hasPin: false } }
   })
 
-  // Set/replace only the PIN hash (does not touch the stored key).
+  // Set/replace only the PIN hash (does not touch the stored keys).
   orca.panels.handle('quota.setPin', async ({ pin }) => {
     try {
       const p = String(pin || '').trim()
-      if (p) { await orca.storage.set('pinHash', sha256(p)); rec('info', 'reveal PIN set') }
-      else { await orca.storage.delete('pinHash').catch(() => { /* ignore */ }) }
+      if (p) {
+        const h = sha256(p)
+        await orca.storage.set('pinHash', h)
+        updateVault({ pinHash: h })
+        rec('info', 'reveal PIN set')
+      } else {
+        await orca.storage.delete('pinHash').catch(() => { /* ignore */ })
+        updateVault({ pinHash: null })
+      }
       return { ok: true }
     } catch (e) { return { ok: false, error: String(e) } }
   })
 
   orca.panels.handle('quota.revealKey', async ({ pin }) => {
-    try {
-      const h = await orca.storage.get('pinHash')
-      if (typeof h !== 'string' || !h) return { ok: false, error: 'no-pin' }
-      if (sha256(String(pin || '').trim()) !== h) return { ok: false, error: 'bad-pin' }
-      const enc = await orca.storage.get('orKeyEnc')
-      if (typeof enc !== 'string' || !enc) return { ok: false, error: 'no-key' }
-      const dec = decryptKey(enc)
-      return dec ? { ok: true, key: dec } : { ok: false, error: 'decrypt-failed' }
-    } catch (e) {
-      return { ok: false, error: String(e) }
-    }
+    return revealEncryptedKey(orca, pin, 'orKeyEnc', 'orKeyEnc')
+  })
+
+  orca.panels.handle('quota.revealManagementKey', async ({ pin }) => {
+    return revealEncryptedKey(orca, pin, 'orMgmtKeyEnc', 'orMgmtKeyEnc')
   })
 
   orca.panels.handle('quota.setLang', async ({ lang }) => {
@@ -739,15 +1237,21 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('quota.setManagementKey', async ({ key }) => {
     const k = String(key || '').trim()
     try {
-      analyticsCache = null
+      analyticsCacheByRange = {}
+      analyticsMetaCache = null
+      latestCachedBalance = null
       analyticsBackoffUntil = 0
       analyticsBackoffCount = 0
       await orca.storage.delete('analyticsCache').catch(() => { /* ignore */ })
+      await orca.storage.delete('analyticsCacheByRange').catch(() => { /* ignore */ })
       if (k) {
-        await orca.storage.set('orMgmtKeyEnc', encryptKey(k))
+        const enc = encryptKey(k)
+        await orca.storage.set('orMgmtKeyEnc', enc)
+        updateVault({ orMgmtKeyEnc: enc })
         rec('info', 'OpenRouter management key saved (encrypted)')
       } else {
         await orca.storage.delete('orMgmtKeyEnc').catch(() => { /* ignore */ })
+        updateVault({ orMgmtKeyEnc: null })
         rec('warn', 'OpenRouter management key cleared')
       }
       return { ok: true, hasMgmtKey: !!k }
@@ -758,34 +1262,101 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('quota.clearManagementKey', async () => {
-    analyticsCache = null
+    analyticsCacheByRange = {}
+    analyticsMetaCache = null
+    latestCachedBalance = null
     analyticsBackoffUntil = 0
     analyticsBackoffCount = 0
     try { await orca.storage.delete('orMgmtKeyEnc') } catch { /* ignore */ }
     try { await orca.storage.delete('analyticsCache') } catch { /* ignore */ }
+    try { await orca.storage.delete('analyticsCacheByRange') } catch { /* ignore */ }
+    updateVault({ orMgmtKeyEnc: null })
     rec('warn', 'OpenRouter management key cleared')
     return { ok: true, hasMgmtKey: false }
   })
 
+  async function resolveAnalyticsMeta(mgmtKey: string, now: number): Promise<
+    | { ok: true; meta: AnalyticsMetaInfo }
+    | { ok: false; status: 'unauthorized' | 'forbidden' | 'rate-limited'; retryAfterSec?: number; error: string }
+  > {
+    if (analyticsMetaCache && (now - analyticsMetaCache.fetchedAt) < 30 * 60_000) {
+      return { ok: true, meta: analyticsMetaCache }
+    }
+    const defaultMeta: AnalyticsMetaInfo = {
+      metrics: ['request_count', 'total_cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'reasoning_tokens'],
+      dimensions: ['model', 'provider'],
+      timeDimension: null,
+      fetchedAt: now
+    }
+    try {
+      const metaRes = await mgmtReadOnlyRequest('https://openrouter.ai/api/v1/analytics/meta', mgmtKey, { method: 'GET' })
+      if (metaRes.status === 429) {
+        const waitMs = parseRetryAfterMs(metaRes.headers?.get?.('retry-after') || null, analyticsBackoffCount)
+        analyticsBackoffCount += 1
+        analyticsBackoffUntil = now + waitMs
+        const retryAfterSec = Math.max(1, Math.ceil(waitMs / 1000))
+        return { ok: false, status: 'rate-limited', retryAfterSec, error: `OpenRouter 429 (${retryAfterSec}s)` }
+      }
+      if (metaRes.status === 401) return { ok: false, status: 'unauthorized', error: 'OpenRouter 401' }
+      if (metaRes.status === 403) return { ok: false, status: 'forbidden', error: 'OpenRouter 403' }
+      if (metaRes.ok) {
+        const mj = await metaRes.json()
+        const md = mj?.data || mj || {}
+        const availMetrics: string[] = Array.isArray(md.metrics) ? md.metrics.map((x: any) => String(x?.name || x)) : []
+        const availDims: string[] = Array.isArray(md.dimensions) ? md.dimensions.map((x: any) => String(x?.name || x)) : []
+        const metrics: string[] = []
+        if (availMetrics.includes('request_count')) metrics.push('request_count')
+        else if (availMetrics.includes('requests')) metrics.push('requests')
+        else metrics.push('request_count')
+
+        if (availMetrics.includes('total_cost')) metrics.push('total_cost')
+        else if (availMetrics.includes('total_usage')) metrics.push('total_usage')
+        else metrics.push('total_cost')
+
+        for (const m of ['prompt_tokens', 'completion_tokens', 'cached_tokens', 'reasoning_tokens']) {
+          if (availMetrics.length === 0 || availMetrics.includes(m)) metrics.push(m)
+        }
+        const dimensions: string[] = []
+        if (availDims.length === 0 || availDims.includes('model')) dimensions.push('model')
+        if (availDims.length === 0 || availDims.includes('provider')) dimensions.push('provider')
+        else if (availDims.includes('provider_name')) dimensions.push('provider_name')
+
+        const timeDimension = availDims.includes('timestamp') ? 'timestamp' : (availDims.includes('bucket') ? 'bucket' : null)
+        analyticsMetaCache = { metrics, dimensions: dimensions.length ? dimensions : ['model', 'provider'], timeDimension, fetchedAt: now }
+        return { ok: true, meta: analyticsMetaCache }
+      }
+    } catch { /* fallback to defaults */ }
+    analyticsMetaCache = defaultMeta
+    return { ok: true, meta: defaultMeta }
+  }
+
   orca.panels.handle('quota.getAnalytics', async (input) => {
     const force = !!(input && input.force)
+    const range = normalizeRange(input && input.range)
+    const spec = RANGE_SPECS[range]
     const mgmtKey = await loadMgmtKey(orca)
     if (!mgmtKey) {
       return { ok: false, status: 'no-key', hasMgmtKey: false, data: null }
     }
 
     const now = Date.now()
-    if (!analyticsCache) {
+    if (Object.keys(analyticsCacheByRange).length === 0) {
       try {
-        const stored = await orca.storage.get('analyticsCache') as { data?: AnalyticsData; fetchedAt?: number } | undefined
-        if (stored && stored.data && typeof stored.fetchedAt === 'number') {
-          analyticsCache = { data: stored.data, fetchedAt: stored.fetchedAt }
+        const storedMap = await orca.storage.get('analyticsCacheByRange') as Record<string, { data?: AnalyticsData; fetchedAt?: number }> | undefined
+        if (storedMap && typeof storedMap === 'object') {
+          for (const [k, v] of Object.entries(storedMap)) {
+            if (v && v.data && typeof v.fetchedAt === 'number') {
+              analyticsCacheByRange[normalizeRange(k)] = { data: v.data, fetchedAt: v.fetchedAt }
+              if (typeof v.data.balance === 'number') latestCachedBalance = v.data.balance
+            }
+          }
         }
       } catch { /* ignore */ }
     }
 
-    if (!force && analyticsCache && (now - analyticsCache.fetchedAt) < ANALYTICS_TTL_MS) {
-      return { ok: true, status: 'ok', hasMgmtKey: true, cached: true, data: analyticsCache.data }
+    const cachedEntry = analyticsCacheByRange[range]
+    if (!force && cachedEntry && (now - cachedEntry.fetchedAt) < spec.ttlMs) {
+      return { ok: true, status: 'ok', hasMgmtKey: true, cached: true, data: cachedEntry.data }
     }
 
     if (now < analyticsBackoffUntil) {
@@ -795,19 +1366,49 @@ export default function activate(orca: OrcaWorkerApi): void {
         status: 'rate-limited',
         hasMgmtKey: true,
         retryAfterSec,
-        data: analyticsCache ? analyticsCache.data : null,
+        data: cachedEntry ? cachedEntry.data : null,
         error: `HTTP 429 (${retryAfterSec}s)`
       }
     }
 
     try {
-      const [creditsRes, activityRes] = await Promise.all([
-        mgmtGetOnly('https://openrouter.ai/api/v1/credits', mgmtKey),
-        mgmtGetOnly('https://openrouter.ai/api/v1/activity', mgmtKey)
+      const metaResult = await resolveAnalyticsMeta(mgmtKey, now)
+      if (!metaResult.ok) {
+        if (metaResult.status === 'rate-limited') rec('warn', `analytics meta HTTP 429; backing off ${metaResult.retryAfterSec}s`)
+        else rec('warn', `analytics meta HTTP ${metaResult.error}`)
+        return {
+          ok: false,
+          status: metaResult.status,
+          hasMgmtKey: true,
+          retryAfterSec: metaResult.retryAfterSec,
+          data: metaResult.status === 'rate-limited' && cachedEntry ? cachedEntry.data : null,
+          error: metaResult.error
+        }
+      }
+
+      const startIso = new Date(now - spec.ms).toISOString()
+      const endIso = new Date(now).toISOString()
+      const queryBase = {
+        time_range: { start: startIso, end: endIso },
+        granularity: spec.granularity,
+        metrics: metaResult.meta.metrics
+      }
+      const seriesDims = metaResult.meta.timeDimension ? [metaResult.meta.timeDimension] : []
+
+      const [creditsRes, breakdownRes, seriesRes] = await Promise.all([
+        mgmtReadOnlyRequest('https://openrouter.ai/api/v1/credits', mgmtKey, { method: 'GET' }),
+        mgmtReadOnlyRequest('https://openrouter.ai/api/v1/analytics/query', mgmtKey, {
+          method: 'POST',
+          body: { ...queryBase, dimensions: metaResult.meta.dimensions }
+        }),
+        mgmtReadOnlyRequest('https://openrouter.ai/api/v1/analytics/query', mgmtKey, {
+          method: 'POST',
+          body: { ...queryBase, dimensions: seriesDims }
+        })
       ])
 
-      if (creditsRes.status === 429 || activityRes.status === 429) {
-        const ra = creditsRes.headers?.get?.('retry-after') || activityRes.headers?.get?.('retry-after') || null
+      if (creditsRes.status === 429 || breakdownRes.status === 429 || seriesRes.status === 429) {
+        const ra = creditsRes.headers?.get?.('retry-after') || breakdownRes.headers?.get?.('retry-after') || seriesRes.headers?.get?.('retry-after') || null
         const waitMs = parseRetryAfterMs(ra, analyticsBackoffCount)
         analyticsBackoffCount += 1
         analyticsBackoffUntil = now + waitMs
@@ -818,41 +1419,73 @@ export default function activate(orca: OrcaWorkerApi): void {
           status: 'rate-limited',
           hasMgmtKey: true,
           retryAfterSec,
-          data: analyticsCache ? analyticsCache.data : null,
+          data: cachedEntry ? cachedEntry.data : null,
           error: `OpenRouter 429 (${retryAfterSec}s)`
         }
       }
 
-      if (activityRes.status === 401) {
+      if (breakdownRes.status === 401 || seriesRes.status === 401) {
         rec('warn', 'analytics HTTP 401: management key invalid, expired, or revoked')
         return { ok: false, status: 'unauthorized', hasMgmtKey: true, data: null, error: 'OpenRouter 401' }
       }
-      if (activityRes.status === 403) {
+      if (breakdownRes.status === 403 || seriesRes.status === 403) {
         rec('warn', 'analytics HTTP 403: management key required')
         return { ok: false, status: 'forbidden', hasMgmtKey: true, data: null, error: 'OpenRouter 403' }
       }
 
-      if (!activityRes.ok) {
-        rec('error', `analytics activity HTTP ${activityRes.status}`)
-        return { ok: false, status: 'error', hasMgmtKey: true, data: analyticsCache ? analyticsCache.data : null, error: `OpenRouter ${activityRes.status}` }
-      }
-
-      const activityJson = await activityRes.json()
       let creditsJson: any = null
       if (creditsRes.ok) {
         creditsJson = await creditsRes.json()
       } else {
-        rec('warn', `analytics credits HTTP ${creditsRes.status}; returning activity without balance`)
+        rec('warn', `analytics credits HTTP ${creditsRes.status}; returning analytics without balance`)
       }
-      const data = aggregateAnalytics(creditsJson, activityJson, now)
+
+      let data: AnalyticsData
+      if (breakdownRes.ok && seriesRes.ok) {
+        const [breakdownJson, seriesJson] = await Promise.all([breakdownRes.json(), seriesRes.json()])
+        data = aggregateAnalyticsQuery(creditsJson, breakdownJson, seriesJson, now, range)
+      } else {
+        // Graceful fallback to GET /api/v1/activity on 400/404/422/5xx
+        rec('warn', `analytics/query HTTP ${breakdownRes.status}/${seriesRes.status}; falling back to /api/v1/activity (${range})`)
+        const activityRes = await mgmtReadOnlyRequest('https://openrouter.ai/api/v1/activity', mgmtKey, { method: 'GET' })
+        if (activityRes.status === 429) {
+          const ra = activityRes.headers?.get?.('retry-after') || null
+          const waitMs = parseRetryAfterMs(ra, analyticsBackoffCount)
+          analyticsBackoffCount += 1
+          analyticsBackoffUntil = now + waitMs
+          const retryAfterSec = Math.max(1, Math.ceil(waitMs / 1000))
+          return {
+            ok: false,
+            status: 'rate-limited',
+            hasMgmtKey: true,
+            retryAfterSec,
+            data: cachedEntry ? cachedEntry.data : null,
+            error: `OpenRouter 429 (${retryAfterSec}s)`
+          }
+        }
+        if (activityRes.status === 401) {
+          return { ok: false, status: 'unauthorized', hasMgmtKey: true, data: null, error: 'OpenRouter 401' }
+        }
+        if (activityRes.status === 403) {
+          return { ok: false, status: 'forbidden', hasMgmtKey: true, data: null, error: 'OpenRouter 403' }
+        }
+        if (!activityRes.ok) {
+          rec('error', `analytics activity HTTP ${activityRes.status}`)
+          return { ok: false, status: 'error', hasMgmtKey: true, data: cachedEntry ? cachedEntry.data : null, error: `OpenRouter ${activityRes.status}` }
+        }
+        const activityJson = await activityRes.json()
+        data = aggregateAnalytics(creditsJson, activityJson, now, range, 'activity-fallback')
+      }
+
+      if (typeof data.balance === 'number') latestCachedBalance = data.balance
       analyticsBackoffCount = 0
       analyticsBackoffUntil = 0
-      analyticsCache = { data, fetchedAt: now }
-      orca.storage.set('analyticsCache', analyticsCache).catch(() => { /* ignore */ })
+      analyticsCacheByRange[range] = { data, fetchedAt: now }
+      orca.storage.set('analyticsCacheByRange', analyticsCacheByRange as any).catch(() => { /* ignore */ })
       return { ok: true, status: 'ok', hasMgmtKey: true, cached: false, data }
     } catch (e) {
       rec('error', 'getAnalytics failed: ' + String(e))
-      return { ok: false, status: 'error', hasMgmtKey: true, data: analyticsCache ? analyticsCache.data : null, error: String(e) }
+      return { ok: false, status: 'error', hasMgmtKey: true, data: cachedEntry ? cachedEntry.data : null, error: String(e) }
     }
   })
 
@@ -1152,59 +1785,185 @@ async function recordAndComputeLiveRate(
   }
 }
 
-  orca.panels.handle('quota.get', async () => {
-    const now = Date.now()
-    const manualMode = loadMode()
-    const thresholds = await loadThresholds(orca)
-    const modeConfigs = await loadModeConfigs(orca)
-    const lang = await loadLang(orca)
-    const { key, fromTxt } = await loadKey(orca)
-    const hasMgmtKey = !!(await loadMgmtKey(orca))
-    const resetAt = nextResetUtc(now)
-    const defaultCap = loadSkillRpmCap()
-    const emptyUsage: KeyUsageStats = { daily: null, weekly: null, monthly: null, total: null, limit: null, limitRemaining: null }
-    const base = { resetAt, updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, lang, version: PLUGIN_VERSION }
-    if (!key) {
-      rec('warn', 'no OpenRouter key set')
-      return { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+function updateStatusBar(orca: OrcaWorkerApi, snapshot: QuotaSnapshot): void {
+  try {
+    if (!orca.host || typeof orca.host.has !== 'function' || !orca.host.has('statusBar.update')) return
+    const payload = formatStatusBar(snapshot, latestCachedBalance, snapshot.updatedAt || Date.now())
+    orca.host.call('statusBar.update', payload).catch(() => { /* ignore */ })
+  } catch { /* ignore */ }
+}
+
+async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
+  const now = Date.now()
+  const manualMode = loadMode()
+  const thresholds = await loadThresholds(orca)
+  const modeConfigs = await loadModeConfigs(orca)
+  const lang = await loadLang(orca)
+  const { key, fromTxt } = await loadKey(orca)
+  const hasMgmtKey = !!(await loadMgmtKey(orca))
+  const resetAt = nextResetUtc(now)
+  const defaultCap = loadSkillRpmCap()
+  const emptyUsage: KeyUsageStats = { daily: null, weekly: null, monthly: null, total: null, limit: null, limitRemaining: null }
+  const base = { resetAt, updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, lang, version: PLUGIN_VERSION }
+  if (!key) {
+    rec('warn', 'no OpenRouter key set')
+    const snap: QuotaSnapshot = { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+    updateStatusBar(orca, snap)
+    return snap
+  }
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${key}` } })
+    if (!res.ok) {
+      const snap: QuotaSnapshot = { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+      updateStatusBar(orca, snap)
+      return snap
     }
-    try {
-      const res = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${key}` } })
-      if (!res.ok) {
-        return { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
-      }
-      const j = await res.json()
-      const d = j.data || {}
-      const f = d.free_model_daily_requests || {}
-      const used = f.used ?? 0
-      const limit = f.limit ?? 0
-      const remaining = f.remaining ?? 0
-      const keyUsage: KeyUsageStats = {
-        daily: numOrNull(d.usage_daily),
-        weekly: numOrNull(d.usage_weekly),
-        monthly: numOrNull(d.usage_monthly),
-        total: numOrNull(d.usage),
-        limit: numOrNull(d.limit),
-        limitRemaining: numOrNull(d.limit_remaining)
-      }
-      const rpmCap = resolveRpmCap(d)
-      const { liveRate, liveSpend } = await recordAndComputeLiveRate(orca, now, used, remaining, limit, resetAt, rpmCap, keyUsage)
-      return {
-        ok: true,
-        used,
-        limit,
-        remaining,
-        creditsRemaining: keyUsage.limitRemaining,
-        isFreeTier: !!d.is_free_tier,
-        keyUsage,
-        liveRate,
-        liveSpend,
-        ...base,
-        effectiveMode: effective(remaining, manualMode, thresholds)
-      }
-    } catch (e) {
-      rec('error', 'quota.get failed: ' + String(e))
-      return { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+    const j = await res.json()
+    const d = j.data || {}
+    const f = d.free_model_daily_requests || {}
+    const used = f.used ?? 0
+    const limit = f.limit ?? 0
+    const remaining = f.remaining ?? 0
+    const keyUsage: KeyUsageStats = {
+      daily: numOrNull(d.usage_daily),
+      weekly: numOrNull(d.usage_weekly),
+      monthly: numOrNull(d.usage_monthly),
+      total: numOrNull(d.usage),
+      limit: numOrNull(d.limit),
+      limitRemaining: numOrNull(d.limit_remaining)
     }
-  })
+    const rpmCap = resolveRpmCap(d)
+    const { liveRate, liveSpend } = await recordAndComputeLiveRate(orca, now, used, remaining, limit, resetAt, rpmCap, keyUsage)
+    const snap: QuotaSnapshot = {
+      ok: true,
+      used,
+      limit,
+      remaining,
+      creditsRemaining: keyUsage.limitRemaining,
+      isFreeTier: !!d.is_free_tier,
+      keyUsage,
+      liveRate,
+      liveSpend,
+      ...base,
+      effectiveMode: effective(remaining, manualMode, thresholds)
+    }
+    updateStatusBar(orca, snap)
+    return snap
+  } catch (e) {
+    rec('error', 'quota.get failed: ' + String(e))
+    const snap: QuotaSnapshot = { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+    updateStatusBar(orca, snap)
+    return snap
+  }
+}
+
+  orca.panels.handle('quota.get', async () => fetchQuotaSnapshot(orca))
+
+  if (orca.commands && typeof orca.commands.register === 'function') {
+    orca.commands.register('refresh', async () => {
+      const data = await fetchQuotaSnapshot(orca)
+      try { orca.panels.post('quota.updated', data) } catch { /* ignore */ }
+      return data
+    })
+  }
+
+  // Background 60s polling for the status bar widget (safe in Node tests via deactivate() + unref).
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  if (!process.env.NODE_TEST_CONTEXT) {
+    fetchQuotaSnapshot(orca).catch(() => { /* ignore */ })
+    pollTimer = setInterval(() => {
+      fetchQuotaSnapshot(orca).then((data) => {
+        try { orca.panels.post('quota.updated', data) } catch { /* ignore */ }
+      }).catch(() => { /* ignore */ })
+    }, 60_000)
+    if (typeof (pollTimer as any).unref === 'function') (pollTimer as any).unref()
+  }
+}
+
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+export function deactivate(): void {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+type QuotaSnapshot = PluginRequests['quota.get']['output']
+
+function fmtCompactRpd(n: number): string {
+  if (n >= 1000 && n % 1000 === 0) return `${Math.round(n / 1000)}k`
+  if (n >= 10000) return `${Math.round(n / 1000)}k`
+  return String(Math.round(n))
+}
+
+function fmtResetHm(resetAt: number | null, now: number): string {
+  if (!resetAt) return '—'
+  const sec = Math.max(0, Math.floor((resetAt - now) / 1000))
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+export function formatStatusBar(snapshot: QuotaSnapshot, cachedBalance: number | null = latestCachedBalance, now = Date.now()): {
+  id: string
+  text: string
+  icon: 'gauge'
+  tone: 'neutral' | 'accent' | 'success' | 'warning' | 'danger'
+  tooltip: string
+} {
+  const lg = snapshot.lang || 'en'
+  if (!snapshot.hasKey) {
+    const tooltip = lg === 'ru'
+      ? 'OpenRouter: API-ключ не задан — нажмите для обновления'
+      : lg === 'zh'
+        ? 'OpenRouter: 未设置 API 密钥 — 点击刷新'
+        : 'OpenRouter: API key not set — click to refresh'
+    return { id: 'quota', text: 'OR —', icon: 'gauge', tone: 'neutral', tooltip }
+  }
+  if (!snapshot.ok) {
+    const err = snapshot.error || 'Error'
+    const tooltip = lg === 'ru'
+      ? `OpenRouter: ${err} — нажмите для повтора`
+      : lg === 'zh'
+        ? `OpenRouter: ${err} — 点击重试`
+        : `OpenRouter: ${err} — click to retry`
+    return { id: 'quota', text: 'OR !', icon: 'gauge', tone: 'danger', tooltip }
+  }
+
+  const tone: 'success' | 'warning' | 'danger' =
+    snapshot.effectiveMode === 'turbo' ? 'success'
+      : snapshot.effectiveMode === 'balance' ? 'warning'
+        : 'danger'
+
+  const isPaidHeavy = (snapshot.keyUsage.monthly ?? 0) >= 1.0 && snapshot.keyUsage.daily !== null
+  let text: string
+  if (isPaidHeavy) {
+    const dailyStr = `$${(snapshot.keyUsage.daily ?? 0).toFixed(2)}`
+    text = typeof cachedBalance === 'number'
+      ? `OR ${dailyStr} · $${cachedBalance.toFixed(2)}`
+      : `OR ${dailyStr}`
+  } else {
+    const remStr = fmtCompactRpd(snapshot.remaining)
+    const limStr = fmtCompactRpd(snapshot.limit)
+    const rpm = snapshot.liveRate.rpm
+    text = rpm !== null && rpm > 0
+      ? `OR ${remStr}/${limStr} · ${rpm.toFixed(1)}/m`
+      : `OR ${remStr}/${limStr}`
+  }
+
+  const pct = snapshot.limit > 0 ? Math.round((snapshot.remaining / snapshot.limit) * 100) : 0
+  const resetStr = fmtResetHm(snapshot.resetAt, now)
+  const todaySpend = snapshot.keyUsage.daily !== null ? `$${snapshot.keyUsage.daily.toFixed(2)}` : '—'
+  const rpmPart = snapshot.liveRate.rpm !== null && snapshot.liveRate.rpm > 0
+    ? (lg === 'ru' ? ` · ${snapshot.liveRate.rpm.toFixed(1)} запр/мин` : lg === 'zh' ? ` · ${snapshot.liveRate.rpm.toFixed(1)} 次/分` : ` · ${snapshot.liveRate.rpm.toFixed(1)} req/min`)
+    : ''
+
+  const tooltip = lg === 'ru'
+    ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · Сброс через ${resetStr} · Сегодня ${todaySpend} · Нажмите для обновления`
+    : lg === 'zh'
+      ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · ${resetStr} 后重置 · 今日 ${todaySpend} · 点击刷新`
+      : `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD left (${pct}%)${rpmPart} · Reset in ${resetStr} · Today ${todaySpend} · Click to refresh`
+
+  return { id: 'quota', text, icon: 'gauge', tone, tooltip }
 }

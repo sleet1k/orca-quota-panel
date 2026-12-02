@@ -1,7 +1,10 @@
 // Runs src/worker.ts's activate(orca) with the orca object Orca passes, over a mock host.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import * as main from './worker'
-import { aggregateAnalytics, mgmtGetOnly } from './worker'
+import { aggregateAnalytics, formatStatusBar, mgmtGetOnly, mgmtReadOnlyRequest } from './worker'
 
 test('stores thresholds and per-mode config, and reports them back', async () => {
   const host = mockHost({ storage: {} })
@@ -36,6 +39,9 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
 
   const origFetch = globalThis.fetch
   const origKey = process.env.OPENROUTER_API_KEY
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-test-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
   let fetchCalls = 0
   let mode: 'ok' | '401' | '403' | '429' | 'credits403' = 'ok'
   process.env.OPENROUTER_API_KEY = 'sk-or-v1-test-regular'
@@ -184,6 +190,9 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
     globalThis.fetch = origFetch
     if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
     else process.env.OPENROUTER_API_KEY = origKey
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    rmSync(tmpDir, { recursive: true, force: true })
     await worker.deactivate()
   }
 })
@@ -391,4 +400,249 @@ test('aggregateAnalytics computes paid cost efficiency, runwayDays, spendSharePc
   assert.equal(res.topModels[1].tokenSharePct, 50)
   assert.equal(res.topProviders[0].spendSharePct, 25)
   assert.equal(res.topProviders[1].spendSharePct, 75)
+})
+
+test('mgmtReadOnlyRequest enforces strict read-only allowlist without calling fetch for blocked URLs/methods', async () => {
+  let called = 0
+  const calls: { url: string; method?: string }[] = []
+  const mockFetch = (async (url: string | URL, init?: RequestInit) => {
+    called += 1
+    calls.push({ url: String(url), method: init?.method })
+    return new Response(JSON.stringify({ data: {} }), { status: 200 })
+  }) as typeof fetch
+
+  for (const [method, badUrl] of [
+    ['GET', 'https://openrouter.ai/api/v1/keys'],
+    ['GET', 'https://openrouter.ai/api/v1/workspaces'],
+    ['POST', 'https://openrouter.ai/api/v1/credits'],
+    ['POST', 'https://openrouter.ai/api/v1/keys'],
+    ['DELETE', 'https://openrouter.ai/api/v1/analytics/query'],
+    ['PATCH', 'https://openrouter.ai/api/v1/credits'],
+    ['PUT', 'https://openrouter.ai/api/v1/activity']
+  ] as const) {
+    let threw = false
+    try {
+      await mgmtReadOnlyRequest(badUrl, 'sk-mgmt', { method, fetchImpl: mockFetch })
+    } catch {
+      threw = true
+    }
+    assert.equal(threw, true, `expected mgmtReadOnlyRequest to reject ${method} ${badUrl}`)
+  }
+  assert.equal(called, 0)
+
+  await mgmtReadOnlyRequest('https://openrouter.ai/api/v1/credits', 'sk-mgmt', { method: 'GET', fetchImpl: mockFetch })
+  await mgmtReadOnlyRequest('https://openrouter.ai/api/v1/activity', 'sk-mgmt', { method: 'GET', fetchImpl: mockFetch })
+  await mgmtReadOnlyRequest('https://openrouter.ai/api/v1/analytics/meta', 'sk-mgmt', { method: 'GET', fetchImpl: mockFetch })
+  await mgmtReadOnlyRequest('https://openrouter.ai/api/v1/analytics/query', 'sk-mgmt', { method: 'POST', body: { granularity: 'hour' }, fetchImpl: mockFetch })
+  assert.equal(called, 4)
+  assert.equal(calls[2].method, 'GET')
+  assert.equal(calls[3].method, 'POST')
+})
+
+test('time-range analytics queries /analytics/query and gracefully falls back to /activity on 404/5xx', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-range-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+
+  let queryMode: 'ok' | '404' = 'ok'
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const u = String(url)
+    if (u.endsWith('/api/v1/credits')) {
+      return new Response(JSON.stringify({ data: { total_credits: 50, total_usage: 10 } }), { status: 200 })
+    }
+    if (u.endsWith('/api/v1/analytics/meta')) {
+      return new Response(JSON.stringify({
+        data: {
+          metrics: ['request_count', 'total_cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens'],
+          dimensions: ['model', 'provider', 'timestamp']
+        }
+      }), { status: 200 })
+    }
+    if (u.endsWith('/api/v1/analytics/query')) {
+      if (queryMode === '404') return new Response('Not Found', { status: 404 })
+      const body = JSON.parse(String(init?.body || '{}'))
+      if (Array.isArray(body.dimensions) && body.dimensions.includes('model')) {
+        return new Response(JSON.stringify({
+          data: {
+            rows: [
+              {
+                dimensions: { model: 'openai/gpt-4o-mini', provider: 'OpenAI' },
+                metrics: { request_count: 120, total_cost: 0.45, prompt_tokens: 10000, completion_tokens: 2000, cached_tokens: 2000 }
+              }
+            ]
+          }
+        }), { status: 200 })
+      }
+      return new Response(JSON.stringify({
+        data: {
+          rows: [
+            { dimensions: { timestamp: '2026-12-02T14:00:00Z' }, metrics: { request_count: 50, total_cost: 0.2, prompt_tokens: 4000, completion_tokens: 800 } },
+            { dimensions: { timestamp: '2026-12-02T15:00:00Z' }, metrics: { request_count: 70, total_cost: 0.25, prompt_tokens: 6000, completion_tokens: 1200 } }
+          ]
+        }
+      }), { status: 200 })
+    }
+    if (u.endsWith('/api/v1/activity')) {
+      return new Response(JSON.stringify({
+        data: [
+          { date: '2026-11-20', model: 'anthropic/claude-3.5-sonnet', provider_name: 'Anthropic', usage: 2.0, requests: 20, prompt_tokens: 5000, completion_tokens: 1000 },
+          { date: '2026-12-02', model: 'openai/gpt-4o-mini', provider_name: 'OpenAI', usage: 0.5, requests: 30, prompt_tokens: 3000, completion_tokens: 500 }
+        ]
+      }), { status: 200 })
+    }
+    return new Response('Not Found', { status: 404 })
+  }) as typeof fetch
+
+  try {
+    await worker.request('quota.setManagementKey', { key: 'sk-or-v1-mgmt-range' })
+    const r24 = await worker.request('quota.getAnalytics', { range: '24h' })
+    assert.equal(r24.ok, true)
+    assert.equal(r24.data?.range, '24h')
+    assert.equal(r24.data?.granularity, 'hour')
+    assert.equal(r24.data?.source, 'analytics-api')
+    assert.equal(r24.data?.totalRequests, 120)
+    assert.equal(r24.data?.dailySeries.length, 2)
+
+    const r30m = await worker.request('quota.getAnalytics', { range: '30m' })
+    assert.equal(r30m.ok, true)
+    assert.equal(r30m.data?.range, '30m')
+    assert.equal(r30m.data?.granularity, 'minute')
+
+    // Fallback to /activity when /analytics/query returns 404
+    queryMode = '404'
+    const rFb = await worker.request('quota.getAnalytics', { range: '24h', force: true })
+    assert.equal(rFb.ok, true)
+    assert.equal(rFb.data?.source, 'activity-fallback')
+    // Filtered to latest UTC day (2026-12-02), excluding 2026-11-20
+    assert.equal(rFb.data?.totalRequests, 30)
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    rmSync(tmpDir, { recursive: true, force: true })
+    await worker.deactivate()
+  }
+})
+
+test('encrypted vault persists keys & PIN across fresh storage, and revealManagementKey verifies PIN', async () => {
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKey = process.env.OPENROUTER_API_KEY
+  const origMgmt = process.env.OPENROUTER_MANAGEMENT_KEY
+  delete process.env.OPENROUTER_API_KEY
+  delete process.env.OPENROUTER_MANAGEMENT_KEY
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-vault-'))
+  const vaultPath = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_VAULT_PATH = vaultPath
+
+  try {
+    // Install #1 saves keys + PIN
+    const host1 = mockHost({ storage: {} })
+    const w1 = await mountWorker(main, { host: host1 })
+    await w1.request('quota.setKey', { key: 'sk-or-v1-regular-secret', pin: '1234' })
+    await w1.request('quota.setManagementKey', { key: 'sk-or-v1-mgmt-secret' })
+    assert.equal(existsSync(vaultPath), true)
+    // Vault file must NEVER contain plaintext keys
+    const rawVault = readFileSync(vaultPath, 'utf-8')
+    assert.equal(rawVault.includes('sk-or-v1-regular-secret'), false)
+    assert.equal(rawVault.includes('sk-or-v1-mgmt-secret'), false)
+    await w1.deactivate()
+
+    // Install #2 with empty storage re-hydrates keys + PIN from vault.enc
+    const host2 = mockHost({ storage: {} })
+    const w2 = await mountWorker(main, { host: host2 })
+    const hp = await w2.request('quota.hasPin', {})
+    assert.equal(hp.hasPin, true)
+
+    const bad = await w2.request('quota.revealManagementKey', { pin: '0000' })
+    assert.equal(bad.ok, false)
+    assert.equal(bad.error, 'bad-pin')
+
+    const goodMgmt = await w2.request('quota.revealManagementKey', { pin: '1234' })
+    assert.equal(goodMgmt.ok, true)
+    assert.equal(goodMgmt.key, 'sk-or-v1-mgmt-secret')
+
+    const goodReg = await w2.request('quota.revealKey', { pin: '1234' })
+    assert.equal(goodReg.ok, true)
+    assert.equal(goodReg.key, 'sk-or-v1-regular-secret')
+
+    // Clearing management key removes it from both storage and vault
+    await w2.request('quota.clearManagementKey', {})
+    const afterClr = await w2.request('quota.revealManagementKey', { pin: '1234' })
+    assert.equal(afterClr.ok, false)
+    assert.equal(afterClr.error, 'no-key')
+    await w2.deactivate()
+  } finally {
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    if (origMgmt === undefined) delete process.env.OPENROUTER_MANAGEMENT_KEY
+    else process.env.OPENROUTER_MANAGEMENT_KEY = origMgmt
+    rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('formatStatusBar formats free/paid/unconfigured states and refresh command updates status bar & posts quota.updated', async () => {
+  const baseSnap: any = {
+    ok: true,
+    used: 100,
+    limit: 1000,
+    remaining: 900,
+    creditsRemaining: null,
+    isFreeTier: true,
+    resetAt: Date.UTC(2026, 11, 3, 0, 0, 0),
+    updatedAt: Date.UTC(2026, 11, 2, 10, 0, 0),
+    manualMode: 'auto',
+    effectiveMode: 'turbo',
+    turboAbove: 400,
+    ecoBelow: 150,
+    hasKey: true,
+    keyFromTxt: false,
+    hasMgmtKey: false,
+    keyUsage: { daily: 0, weekly: 0, monthly: 0, total: 0, limit: null, limitRemaining: null },
+    liveRate: { rpm: 4.2, rps: 0.07, rpmPeak: 4.2, rpmCap: 20, rph: 252, safeRph: 60, etaEmptySec: null, samplesCount: 2 },
+    liveSpend: { usdPerHour: 0, weekAvgPerDay: 0, keyLimitPctRemaining: null, keyLimitRunwayDays: null },
+    modeConfigs: { turbo: { effort: 'high', workers: 4, subagents: true }, balance: { effort: 'medium', workers: 2, subagents: true }, eco: { effort: 'low', workers: 1, subagents: false } },
+    lang: 'en'
+  }
+
+  const sbFree = formatStatusBar(baseSnap, null, Date.UTC(2026, 11, 2, 10, 0, 0))
+  assert.equal(sbFree.text, 'OR 900/1k · 4.2/m')
+  assert.equal(sbFree.tone, 'success')
+  assert.equal(sbFree.tooltip.includes('900/1000 RPD'), true)
+
+  const sbPaid = formatStatusBar({
+    ...baseSnap,
+    effectiveMode: 'balance',
+    keyUsage: { daily: 1.42, weekly: 5, monthly: 12, total: 50, limit: null, limitRemaining: null }
+  }, 42.6, Date.UTC(2026, 11, 2, 10, 0, 0))
+  assert.equal(sbPaid.text, 'OR $1.42 · $42.60')
+  assert.equal(sbPaid.tone, 'warning')
+
+  const sbNoKey = formatStatusBar({ ...baseSnap, ok: false, hasKey: false })
+  assert.equal(sbNoKey.text, 'OR —')
+  assert.equal(sbNoKey.tone, 'neutral')
+
+  // Test refresh command execution
+  const origFetch = globalThis.fetch
+  const origKey = process.env.OPENROUTER_API_KEY
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-cmd-test'
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    data: { free_model_daily_requests: { used: 100, limit: 1000, remaining: 900 }, is_free_tier: true }
+  }), { status: 200 })) as typeof fetch
+
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+  try {
+    await worker.command('refresh')
+    assert.equal(worker.posts.some((p) => p.event === 'quota.updated'), true)
+  } finally {
+    globalThis.fetch = origFetch
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+  }
 })

@@ -5,6 +5,9 @@ export type QuotaMode = 'auto' | 'turbo' | 'balance' | 'eco'
 export type ConfigMode = Exclude<QuotaMode, 'auto'>
 export type ModeEffort = 'low' | 'medium' | 'high' | 'xhigh'
 export type Lang = 'en' | 'ru' | 'zh'
+export type AnalyticsRange = '30m' | '1h' | '6h' | '24h' | '48h' | '7d' | '30d'
+export type AnalyticsGranularity = 'minute' | 'hour' | 'day'
+export type AnalyticsSource = 'analytics-api' | 'activity-fallback'
 
 /** Per-mode конфиг-метаданные. Плагин их ХРАНИТ и показывает, но НЕ применяет к агенту —
  * реальные effort/модели/воркеры задаёт агент Orca при запуске.
@@ -84,6 +87,9 @@ export interface AnalyticsPeakDay {
 }
 
 export interface AnalyticsData {
+  range: AnalyticsRange
+  granularity: AnalyticsGranularity
+  source: AnalyticsSource
   balance: number | null
   totalCredits: number | null
   totalUsage: number | null
@@ -126,6 +132,10 @@ export interface SkillStatus {
 }
 
 declare module 'orca' {
+  interface PluginPanelEvents {
+    'quota.updated': PluginRequests['quota.get']['output']
+  }
+
   interface PluginRequests {
     /** Свежий статус лимита OpenRouter (rpd + credits + режим + пороги). */
     'quota.get': {
@@ -188,6 +198,11 @@ declare module 'orca' {
       input: { pin: string }
       output: { ok: boolean; key?: string; error?: string }
     }
+    /** Показать Management-ключ по PIN. */
+    'quota.revealManagementKey': {
+      input: { pin: string }
+      output: { ok: boolean; key?: string; error?: string }
+    }
     /** Очистить логи. */
     'quota.clearLogs': {
       output: { ok: boolean }
@@ -222,9 +237,9 @@ declare module 'orca' {
     'quota.clearManagementKey': {
       output: { ok: boolean; hasMgmtKey: boolean }
     }
-    /** Получить 30-дневную аналитику (credits + activity) с кэшем и 429 backoff. */
+    /** Получить аналитику за выбранный период (30m..30d) с кэшем и 429 backoff. */
     'quota.getAnalytics': {
-      input: { force?: boolean }
+      input: { force?: boolean; range?: AnalyticsRange }
       output: {
         ok: boolean
         status: 'ok' | 'no-key' | 'unauthorized' | 'forbidden' | 'rate-limited' | 'error'

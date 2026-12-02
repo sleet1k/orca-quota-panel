@@ -369,6 +369,21 @@
   }
   .metric-pill:hover { color: var(--orca-foreground); }
   .metric-pill.active { background: var(--orca-accent); color: var(--orca-foreground); font-weight: 600; }
+  .range-pills {
+    display: inline-flex; gap: 1px; background: rgba(255,255,255,.04);
+    border: 1px solid var(--orca-border); border-radius: 6px; padding: 1.5px;
+  }
+  .range-pill {
+    border: 0; background: transparent; color: var(--orca-muted-foreground);
+    font-size: 10px; font-weight: 500; padding: 2px 5px; border-radius: 4px; cursor: pointer;
+    line-height: 1.2;
+  }
+  .range-pill:hover { color: var(--orca-foreground); }
+  .range-pill.active { background: var(--orca-accent); color: var(--orca-foreground); font-weight: 600; }
+  .fallback-badge {
+    font-size: 9.5px; padding: 1px 5px; border-radius: 4px; font-weight: 500;
+    background: rgba(245,158,11,.12); color: #f59e0b; border: 1px solid rgba(245,158,11,.25);
+  }
   .tok-strip, .prov-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
   .tok-chip, .prov-chip {
     font-size: 10px; padding: 2px 6px; border-radius: 5px;
@@ -605,7 +620,10 @@
         mgmtKeyUnauthorized: 'OpenRouter returned 401. Your Management Key is invalid, expired, or revoked — check OpenRouter Settings → Management Keys and replace it.',
         keySpendLine: 'Key spend: {d} today · {t} total',
         keyRemShort: 'rem {r} / {l}',
-        statsTier2: '30-day analytics',
+        statsTier2: 'Analytics ({r})',
+        rangeLabels: { '30m': '30m', '1h': '1h', '6h': '6h', '24h': '24h', '48h': '48h', '7d': '7d', '30d': '30d' },
+        fallbackBadge: 'daily fallback',
+        fallbackTip: 'OpenRouter /analytics/query returned an error for this range; showing trailing UTC day(s) from /api/v1/activity.',
         metricRequests: 'Requests',
         metricTokens: 'Tokens',
         metricUsd: 'USD',
@@ -616,13 +634,13 @@
         mgmtKeySave: 'Save',
         mgmtKeyReplace: 'Replace',
         mgmtKeyClear: 'Unlink',
-        mgmtKeyHint: 'Paste a Management API Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). Personal accounts only issue Read/Write keys (read-only scope requires an Organization); this plugin enforces a strict GET-only allowlist (/api/v1/activity and /api/v1/credits only), encrypts it with AES-256-GCM, and never exports it to key.txt.',
+        mgmtKeyHint: 'Paste a Management API Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). Personal accounts only issue Read/Write keys (read-only scope requires an Organization); this plugin enforces a strict read-only allowlist (GET /credits, /activity, /analytics/meta and POST /analytics/query only), encrypts it with AES-256-GCM, and never exports it to key.txt.',
         mgmtKeyForbidden: 'OpenRouter returned 403. Insufficient permissions — a Management Key from OpenRouter Settings → Management Keys is required.',
         mgmtRateLimit: 'Rate limited (HTTP 429). Retry in {s}s.',
         statsBalance: 'Balance / Spend',
-        stats30dSub: '30d: {s}',
-        statsRequests: 'Requests (30d)',
-        statsTokens: 'Tokens (30d)',
+        stats30dSub: '{r}: {s}',
+        statsRequests: 'Requests ({r})',
+        statsTokens: 'Tokens ({r})',
         statsActiveDays: 'Active days',
         statsTodayReq: 'today: {n} req',
         statsAvgPeak: 'avg {a}/d · peak {p}',
@@ -632,13 +650,13 @@
         tokCompletion: 'Completion',
         tokCached: 'Cached',
         tokReasoning: 'Reasoning',
-        statsTopModels: 'Top models (30d)',
-        statsTopProviders: 'Top providers (30d)',
-        statsDailyReq: '30-day daily requests',
-        statsDailyTok: '30-day daily tokens',
-        statsDailyTrend: '30-day daily spend',
+        statsTopModels: 'Top models ({r})',
+        statsTopProviders: 'Top providers ({r})',
+        statsSeriesReq: { minute: 'Minute requests ({r})', hour: 'Hourly requests ({r})', day: 'Daily requests ({r})' },
+        statsSeriesTok: { minute: 'Minute tokens ({r})', hour: 'Hourly tokens ({r})', day: 'Daily tokens ({r})' },
+        statsSeriesUsd: { minute: 'Minute spend ({r})', hour: 'Hourly spend ({r})', day: 'Daily spend ({r})' },
         statsPeakShort: 'peak {v}',
-        statsNoActivity: 'No activity recorded in the last 30 days.',
+        statsNoActivity: 'No activity recorded in the selected {r} window.',
         skillBots: 'Bots: {i}/{t}',
         skillOpenCode: 'OpenCode',
         reinstallAll: 'Sync all targets'
@@ -808,7 +826,10 @@
         mgmtKeyUnauthorized: 'OpenRouter вернул 401. Management Key недействителен, истёк или отозван — проверьте OpenRouter Settings → Management Keys и замените его.',
         keySpendLine: 'Расход ключа: {d} сегодня · {t} всего',
         keyRemShort: 'ост {r} / {l}',
-        statsTier2: 'Аналитика за 30 дней',
+        statsTier2: 'Аналитика ({r})',
+        rangeLabels: { '30m': '30м', '1h': '1ч', '6h': '6ч', '24h': '24ч', '48h': '48ч', '7d': '7д', '30d': '30д' },
+        fallbackBadge: 'сутки (fallback)',
+        fallbackTip: 'OpenRouter /analytics/query недоступен для этого периода; показаны данные за последние UTC-сутки из /api/v1/activity.',
         metricRequests: 'Запросы',
         metricTokens: 'Токены',
         metricUsd: 'USD',
@@ -819,13 +840,13 @@
         mgmtKeySave: 'Сохранить',
         mgmtKeyReplace: 'Заменить',
         mgmtKeyClear: 'Отвязать',
-        mgmtKeyHint: 'Вставьте Management API Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). В личных аккаунтах доступны только Read/Write ключи (read-only есть только в Organization); плагин принудительно разрешает только GET-запросы к /api/v1/activity и /api/v1/credits, шифрует ключ (AES-256-GCM) и никогда не экспортирует его в key.txt.',
+        mgmtKeyHint: 'Вставьте Management API Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). В личных аккаунтах доступны только Read/Write ключи (read-only есть только в Organization); плагин принудительно разрешает только read-only запросы (GET /credits, /activity, /analytics/meta и POST /analytics/query), шифрует ключ (AES-256-GCM) и никогда не экспортирует его в key.txt.',
         mgmtKeyForbidden: 'OpenRouter вернул 403. Недостаточно прав — требуется Management Key из OpenRouter Settings → Management Keys.',
         mgmtRateLimit: 'Лимит запросов (HTTP 429). Повтор через {s}с.',
         statsBalance: 'Баланс / Расход',
-        stats30dSub: '30д: {s}',
-        statsRequests: 'Запросы (30д)',
-        statsTokens: 'Токены (30д)',
+        stats30dSub: '{r}: {s}',
+        statsRequests: 'Запросы ({r})',
+        statsTokens: 'Токены ({r})',
         statsActiveDays: 'Активные дни',
         statsTodayReq: 'сегодня: {n} запр.',
         statsAvgPeak: 'средн. {a}/д · пик {p}',
@@ -835,13 +856,13 @@
         tokCompletion: 'Ответ',
         tokCached: 'Кэш',
         tokReasoning: 'Рассужд.',
-        statsTopModels: 'Топ моделей (30д)',
-        statsTopProviders: 'Топ провайдеров (30д)',
-        statsDailyReq: 'Запросы по дням (30д)',
-        statsDailyTok: 'Токены по дням (30д)',
-        statsDailyTrend: 'Расход по дням (30д)',
+        statsTopModels: 'Топ моделей ({r})',
+        statsTopProviders: 'Топ провайдеров ({r})',
+        statsSeriesReq: { minute: 'Запросы по минутам ({r})', hour: 'Запросы по часам ({r})', day: 'Запросы по дням ({r})' },
+        statsSeriesTok: { minute: 'Токены по минутам ({r})', hour: 'Токены по часам ({r})', day: 'Токены по дням ({r})' },
+        statsSeriesUsd: { minute: 'Расход по минутам ({r})', hour: 'Расход по часам ({r})', day: 'Расход по дням ({r})' },
         statsPeakShort: 'пик {v}',
-        statsNoActivity: 'За последние 30 дней активности нет.',
+        statsNoActivity: 'За период {r} активности нет.',
         skillBots: 'Боты: {i}/{t}',
         skillOpenCode: 'OpenCode',
         reinstallAll: 'Установить на все'
@@ -1011,7 +1032,10 @@
         mgmtKeyUnauthorized: 'OpenRouter 返回 401。管理密钥无效、已过期或已吊销——请检查 OpenRouter Settings → Management Keys 并更换。',
         keySpendLine: '密钥消费：今日 {d} · 总计 {t}',
         keyRemShort: '余 {r} / {l}',
-        statsTier2: '30 天分析',
+        statsTier2: '分析 ({r})',
+        rangeLabels: { '30m': '30分', '1h': '1时', '6h': '6时', '24h': '24时', '48h': '48时', '7d': '7天', '30d': '30天' },
+        fallbackBadge: '按日回退',
+        fallbackTip: 'OpenRouter /analytics/query 暂不可用，已回退显示 /api/v1/activity 最近 UTC 日的数据。',
         metricRequests: '请求',
         metricTokens: 'Token',
         metricUsd: 'USD',
@@ -1022,13 +1046,13 @@
         mgmtKeySave: '保存',
         mgmtKeyReplace: '更换',
         mgmtKeyClear: '解绑',
-        mgmtKeyHint: '请粘贴 OpenRouter Settings → Management Keys (openrouter.ai/settings/keys) 中的 Management API Key。个人账户仅提供读写密钥（仅 Organization 支持只读作用域）；本插件强制执行严格的只读 GET 白名单（仅限 /api/v1/activity 与 /api/v1/credits），使用 AES-256-GCM 本地加密，且绝不导出到 key.txt。',
+        mgmtKeyHint: '请粘贴 OpenRouter Settings → Management Keys (openrouter.ai/settings/keys) 中的 Management API Key。个人账户仅提供读写密钥（仅 Organization 支持只读作用域）；本插件强制执行严格的只读白名单（仅限 GET /credits、/activity、/analytics/meta 与 POST /analytics/query），使用 AES-256-GCM 本地加密，且绝不导出到 key.txt。',
         mgmtKeyForbidden: 'OpenRouter 返回 403。权限不足——需要 OpenRouter Settings → Management Keys 中的管理密钥。',
         mgmtRateLimit: '请求受限 (HTTP 429)，{s} 秒后重试。',
         statsBalance: '余额 / 消费',
-        stats30dSub: '30天：{s}',
-        statsRequests: '请求数 (30天)',
-        statsTokens: 'Token 数 (30天)',
+        stats30dSub: '{r}：{s}',
+        statsRequests: '请求数 ({r})',
+        statsTokens: 'Token 数 ({r})',
         statsActiveDays: '活跃天数',
         statsTodayReq: '今日：{n} 请求',
         statsAvgPeak: '日均 {a} · 峰值 {p}',
@@ -1038,13 +1062,13 @@
         tokCompletion: '输出',
         tokCached: '缓存',
         tokReasoning: '推理',
-        statsTopModels: '热门模型 (30天)',
-        statsTopProviders: '热门提供商 (30天)',
-        statsDailyReq: '30 天每日请求',
-        statsDailyTok: '30 天每日 Token',
-        statsDailyTrend: '30 天每日消费',
+        statsTopModels: '热门模型 ({r})',
+        statsTopProviders: '热门提供商 ({r})',
+        statsSeriesReq: { minute: '每分钟请求 ({r})', hour: '每小时请求 ({r})', day: '每日请求 ({r})' },
+        statsSeriesTok: { minute: '每分钟 Token ({r})', hour: '每小时 Token ({r})', day: '每日 Token ({r})' },
+        statsSeriesUsd: { minute: '每分钟消费 ({r})', hour: '每小时消费 ({r})', day: '每日消费 ({r})' },
         statsPeakShort: '峰值 {v}',
-        statsNoActivity: '最近 30 天暂无活动记录。',
+        statsNoActivity: '所选 {r} 时间段内暂无活动记录。',
         skillBots: '机器人: {i}/{t}',
         skillOpenCode: 'OpenCode',
         reinstallAll: '同步到全部'
@@ -1082,11 +1106,20 @@
     function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
     let tier1Mode = (function () { var v = lsGet('quotaPanel.tier1Mode'); return (v === 'rpd' || v === 'spend') ? v : null; })();
     let statsMetric = (function () { var v = lsGet('quotaPanel.statsMetric'); return (v === 'requests' || v === 'tokens' || v === 'usd') ? v : null; })();
+    let analyticsRange = (function () {
+      var v = lsGet('quotaPanel.analyticsRange');
+      return (v === '30m' || v === '1h' || v === '6h' || v === '24h' || v === '48h' || v === '7d' || v === '30d') ? v : '30d';
+    })();
     let revealedKey = '';
     let revealTimer = null;
     let pinSetup = false;   // showing the "set PIN" form
     let pinAsk = false;     // showing the "enter PIN to reveal" form
     let pinErr = '';        // inline error text
+    let revealedMgmtKey = '';
+    let mgmtRevealTimer = null;
+    let mgmtPinSetup = false;
+    let mgmtPinAsk = false;
+    let mgmtPinErr = '';
     let hasPin = false;     // whether a PIN is set (from worker)
     let savedTimer = null;
 
@@ -1174,7 +1207,7 @@
         try { var hp = await req('quota.hasPin'); if (hp && hp.ok) hasPin = hp.hasPin; } catch (e) { /* ignore */ }
         try { var lg = await req('quota.getLogs'); if (lg && lg.ok) state._logs = lg.lines || []; } catch (e) { /* ignore */ }
         if (state && state.hasMgmtKey) {
-          try { analyticsState = await req('quota.getAnalytics', { force: !!spin }); } catch (e) { /* ignore */ }
+          try { analyticsState = await req('quota.getAnalytics', { force: !!spin, range: analyticsRange }); } catch (e) { /* ignore */ }
         } else {
           analyticsState = { ok: false, status: 'no-key', hasMgmtKey: false, data: null };
         }
@@ -1267,8 +1300,26 @@
       return fmtCompact(val);
     }
 
-    function renderDailyChart(series, metric) {
+    function fmtBucketLabel(dateStr, range) {
+      var s = String(dateStr || '');
+      if (s.length <= 10) return s; // YYYY-MM-DD (daily or activity-fallback)
+      var d = new Date(s);
+      if (!isFinite(d.getTime())) return s;
+      var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+      if (range === '30m' || range === '1h' || range === '6h') {
+        return pad(d.getHours()) + ':' + pad(d.getMinutes());
+      }
+      if (range === '24h' || range === '48h') {
+        return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':00';
+      }
+      return s.slice(0, 10);
+    }
+
+    function renderDailyChart(series, metric, range, granularity) {
       if (!series || !series.length) return '';
+      var r = range || analyticsRange || '30d';
+      var rLabel = (L.rangeLabels && L.rangeLabels[r]) || r;
+      var gran = granularity || ((r === '30m' || r === '1h') ? 'minute' : (r === '6h' || r === '24h' || r === '48h') ? 'hour' : 'day');
       var w = 320, h = 40, padTop = 3, padBot = 2;
       var maxVal = 0;
       for (var i = 0; i < series.length; i++) {
@@ -1284,17 +1335,22 @@
         var bh = v > 0 ? Math.max(2, (v / denom) * (h - padTop - padBot)) : 1;
         var x = idx * slot + (slot - barW) / 2;
         var y = (h - padBot) - bh;
-        var tip = esc(pt.date) + ': ' + fmtCompact(pt.requests) + ' req · ' + fmtCompact(pt.tokens || 0) + ' tok · ' + fmtUsd(pt.spend);
+        var lbl = fmtBucketLabel(pt.date, r);
+        var tip = esc(lbl) + ': ' + fmtCompact(pt.requests) + ' req · ' + fmtCompact(pt.tokens || 0) + ' tok · ' + fmtUsd(pt.spend);
         return '<rect class="spark-bar" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1.2" data-tip="' + tip + '"></rect>';
       }).join('');
       var last = series[series.length - 1];
       var lastVal = metricVal(last, metric);
-      var title = metric === 'tokens' ? L.statsDailyTok : (metric === 'usd' ? L.statsDailyTrend : L.statsDailyReq);
+      var lastLbl = fmtBucketLabel(last.date, r);
+      var titleTpl = metric === 'tokens'
+        ? (L.statsSeriesTok && L.statsSeriesTok[gran])
+        : (metric === 'usd' ? (L.statsSeriesUsd && L.statsSeriesUsd[gran]) : (L.statsSeriesReq && L.statsSeriesReq[gran]));
+      var title = fmt(titleTpl || 'Requests ({r})', { r: rLabel });
       return '' +
         '<div class="spark-wrap">' +
           '<div class="spark-head">' +
             '<span class="sub-head-l">' + title + ' <i class="info" data-tip="' + esc(L.tipDailyChart) + '">i</i></span>' +
-            '<span class="tnum">' + fmt(L.statsPeakShort, { v: fmtMetricVal(maxVal, metric) }) + ' · ' + esc(last.date) + ': ' + fmtMetricVal(lastVal, metric) + '</span>' +
+            '<span class="tnum">' + fmt(L.statsPeakShort, { v: fmtMetricVal(maxVal, metric) }) + ' · ' + esc(lastLbl) + ': ' + fmtMetricVal(lastVal, metric) + '</span>' +
           '</div>' +
           '<svg class="spark-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
             '<line x1="0" y1="' + (h - padBot) + '" x2="' + w + '" y2="' + (h - padBot) + '" stroke="rgba(255,255,255,0.08)" stroke-width="1"></line>' +
@@ -1461,6 +1517,19 @@
       var hasMgmt = !!(q && q.hasMgmtKey);
       var tier2Body = '';
 
+      var curRange = (an && an.data && an.data.range) || analyticsRange || '30d';
+      var rLabel = (L.rangeLabels && L.rangeLabels[curRange]) || curRange;
+      var rangePills = '' +
+        '<div class="range-pills">' +
+          ['30m', '1h', '6h', '24h', '48h', '7d', '30d'].map(function (rKey) {
+            var lbl = (L.rangeLabels && L.rangeLabels[rKey]) || rKey;
+            return '<button class="range-pill ' + (analyticsRange === rKey ? 'active' : '') + '" data-an-range="' + rKey + '">' + lbl + '</button>';
+          }).join('') +
+        '</div>';
+      var fallbackBadge = (an && an.data && an.data.source === 'activity-fallback' && curRange !== '30d')
+        ? '<span class="fallback-badge" data-tip="' + esc(L.fallbackTip || '') + '">' + esc(L.fallbackBadge || 'fallback') + '</span>'
+        : '';
+
       if (!hasMgmt) {
         tier2Body = '' +
           '<div class="stat-callout">' +
@@ -1504,7 +1573,7 @@
           : fmt(L.statsInOut, { i: fmtCompact(d.promptTokens || 0), o: fmtCompact(d.completionTokens || 0) });
         var actSub = fmt(L.statsTodayReq, { n: fmtCompact(d.todayRequests || 0) });
         var balVal = d.balance !== null ? fmtUsd(d.balance) : fmtUsd(d.spend30d);
-        var balSub = fmt(L.stats30dSub, { s: fmtUsd(d.spend30d) }) +
+        var balSub = fmt(L.stats30dSub, { r: rLabel, s: fmtUsd(d.spend30d) }) +
           (d.runwayDays != null ? ' · ' + fmt(L.runwayTpl, { d: fmtRunwayDays(d.runwayDays) }) : '');
 
         var costChips = (d.spend30d >= 0.01)
@@ -1530,7 +1599,7 @@
           : 1;
 
         var modelsHtml = sortedModels.length
-          ? '<div class="stat-subhead"><span class="sub-head-l">' + L.statsTopModels + ' <i class="info" data-tip="' + esc(L.tipTopModels) + '">i</i></span>' + metricBar + '</div>' +
+          ? '<div class="stat-subhead"><span class="sub-head-l">' + fmt(L.statsTopModels, { r: rLabel }) + ' <i class="info" data-tip="' + esc(L.tipTopModels) + '">i</i></span>' + metricBar + '</div>' +
             '<div class="model-list">' +
               sortedModels.map(function (m) {
                 var mv = metricVal(m, activeMetric);
@@ -1563,7 +1632,7 @@
                   '</div>';
               }).join('') +
             '</div>'
-          : '<div class="stat-hint">' + esc(L.statsNoActivity) + '</div>';
+          : '<div class="stat-hint">' + esc(fmt(L.statsNoActivity, { r: rLabel })) + '</div>';
 
         var sortedProviders = Array.isArray(d.topProviders) ? d.topProviders.slice() : [];
         sortedProviders.sort(function (a, b) {
@@ -1571,7 +1640,7 @@
         });
 
         var providersHtml = sortedProviders.length > 0
-          ? '<div class="stat-subhead"><span class="sub-head-l">' + L.statsTopProviders + ' <i class="info" data-tip="' + esc(L.tipTopProviders) + '">i</i></span></div>' +
+          ? '<div class="stat-subhead"><span class="sub-head-l">' + fmt(L.statsTopProviders, { r: rLabel }) + ' <i class="info" data-tip="' + esc(L.tipTopProviders) + '">i</i></span></div>' +
             '<div class="prov-strip">' +
               sortedProviders.map(function (p) {
                 var pReqShare = Math.round(p.requestSharePct != null ? p.requestSharePct : 0);
@@ -1594,15 +1663,15 @@
         tier2Body = '' +
           rateNote +
           '<div class="stat-grid2">' +
-            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsRequests + '</span><i class="info" data-tip="' + esc(L.tipRequests30d) + '">i</i></div><div class="stat-val tnum">' + fmtCompact(d.totalRequests) + '</div><div class="stat-sub">' + esc(reqSub) + '</div></div>' +
-            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsTokens + '</span><i class="info" data-tip="' + esc(L.tipTokens30d) + '">i</i></div><div class="stat-val tnum">' + fmtCompact(d.totalTokens) + '</div><div class="stat-sub">' + esc(tokSub) + '</div></div>' +
+            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + fmt(L.statsRequests, { r: rLabel }) + '</span><i class="info" data-tip="' + esc(L.tipRequests30d) + '">i</i></div><div class="stat-val tnum">' + fmtCompact(d.totalRequests) + '</div><div class="stat-sub">' + esc(reqSub) + '</div></div>' +
+            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + fmt(L.statsTokens, { r: rLabel }) + '</span><i class="info" data-tip="' + esc(L.tipTokens30d) + '">i</i></div><div class="stat-val tnum">' + fmtCompact(d.totalTokens) + '</div><div class="stat-sub">' + esc(tokSub) + '</div></div>' +
             '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsActiveDays + '</span><i class="info" data-tip="' + esc(L.tipActiveDays) + '">i</i></div><div class="stat-val tnum">' + fmt(L.activeDaysTpl, { n: d.activeDays || 0 }) + '</div><div class="stat-sub">' + esc(actSub) + '</div></div>' +
             '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsBalance + '</span><i class="info" data-tip="' + esc(L.tipBalance) + '">i</i></div><div class="stat-val tnum">' + balVal + '</div><div class="stat-sub">' + esc(balSub) + '</div></div>' +
           '</div>' +
           tokStrip +
           modelsHtml +
           providersHtml +
-          renderDailyChart(d.dailySeries, activeMetric);
+          renderDailyChart(d.dailySeries, activeMetric, curRange, d.granularity);
       } else {
         tier2Body = '<div class="stat-hint">' + esc((an && an.error) || L.loading) + '</div>';
       }
@@ -1620,7 +1689,7 @@
           '<div class="sect-body">' +
             tier1 +
             '<div class="mgmt-box">' +
-              '<div class="stat-subhead" style="margin-top:0"><span>' + L.statsTier2 + '</span></div>' +
+              '<div class="stat-subhead" style="margin-top:0;flex-wrap:wrap;gap:6px"><span class="sub-head-l">' + fmt(L.statsTier2, { r: rLabel }) + ' ' + fallbackBadge + '</span>' + (hasMgmt ? rangePills : '') + '</div>' +
               tier2Body +
             '</div>' +
           '</div>' +
@@ -1669,11 +1738,34 @@
             (mgmtEditing ? '<button class="mini-btn" id="cancelMgmtKey">' + L.cancel + '</button>' : '') +
           '</div>' +
           '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>'
-        : '<div style="display:flex;gap:6px">' +
-            '<button class="full-btn" id="replaceMgmtKey" style="margin-top:0;flex:1">' + L.mgmtKeyReplace + '</button>' +
-            '<button class="full-btn" id="clearMgmtKey" style="margin-top:0;flex:1;color:var(--orca-destructive,#e06c6c)">' + L.mgmtKeyClear + '</button>' +
-          '</div>' +
-          '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>';
+        : (revealedMgmtKey
+            ? '<div class="key-input-wrap"><input id="mgmtKeyReveal" type="text" readonly value="' + esc(revealedMgmtKey) + '" />' +
+                '<button class="icon-btn" id="copyMgmtKey" title="' + L.copyKey + '">📋</button></div>' +
+              '<div class="cfg-note">' + L.keyHidden + ' (30s)</div>' +
+              '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>'
+            : mgmtPinSetup
+              ? '<div class="key-input-wrap"><input id="mgmtPin1" type="password" placeholder="' + L.pinPrompt + '" /></div>' +
+                '<div class="key-input-wrap" style="margin-top:6px"><input id="mgmtPin2" type="password" placeholder="' + L.pinConfirm + '" /></div>' +
+                (mgmtPinErr ? '<div class="err">' + esc(mgmtPinErr) + '</div>' : '') +
+                '<div style="display:flex;gap:6px;margin-top:6px">' +
+                  '<button class="full-btn" id="saveMgmtPin" style="margin-top:0;flex:1">' + L.pinSave + '</button>' +
+                  '<button class="full-btn" id="cancelMgmtPin" style="margin-top:0;flex:1">' + L.cancel + '</button>' +
+                '</div>' +
+                '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>'
+              : mgmtPinAsk
+                ? '<div class="key-input-wrap"><input id="mgmtPinAsk" type="password" placeholder="' + L.pinPrompt + '" /></div>' +
+                  (mgmtPinErr ? '<div class="err">' + esc(mgmtPinErr) + '</div>' : '') +
+                  '<div style="display:flex;gap:6px;margin-top:6px">' +
+                    '<button class="full-btn" id="submitMgmtPin" style="margin-top:0;flex:1">👁 ' + L.showKey + '</button>' +
+                    '<button class="full-btn" id="cancelMgmtPin" style="margin-top:0;flex:1">' + L.cancel + '</button>' +
+                  '</div>' +
+                  '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>'
+                : '<div style="display:flex;gap:6px">' +
+                    '<button class="full-btn" id="showMgmtKey" style="margin-top:0;flex:1">👁 ' + L.showKey + '</button>' +
+                    '<button class="full-btn" id="replaceMgmtKey" style="margin-top:0;flex:1">' + L.mgmtKeyReplace + '</button>' +
+                    '<button class="full-btn" id="clearMgmtKey" style="margin-top:0;flex:1;color:var(--orca-destructive,#e06c6c)">' + L.mgmtKeyClear + '</button>' +
+                  '</div>' +
+                  '<div class="stat-hint">' + esc(L.mgmtKeyHint) + '</div>');
 
       return '' +
         '<div class="sect ' + (sectOpen.key ? 'open' : '') + '" data-sect="key">' +
@@ -1713,7 +1805,7 @@
 
       return '' +
         '<div class="sect ' + (sectOpen.skill ? 'open' : '') + '" data-sect="skill">' +
-          '<div class="sect-head" data-sect-head="skill"><span>' + L.installTitle + ' <span style="font-weight:400;font-size:11px;color:var(--orca-muted,#71717a)">' + L.skillOptional + '</span> <i class="info" data-tip="' + esc(L.skillInfo) + '">i</i></span>' +
+          '<div class="sect-head" data-sect-head="skill"><span>' + L.installTitle + ' <span style="font-weight:400;font-size:11px;color:var(--orca-muted-foreground,#8a8a93)">' + L.skillOptional + '</span> <i class="info" data-tip="' + esc(L.skillInfo) + '">i</i></span>' +
             '<span class="head-right">' + (q._installedPath ? '<span class="ok-badge">✓ ' + L.installedBadge + '</span>' : '') +
             '<span class="chev">▶</span></span></div>' +
           '<div class="sect-body">' +
@@ -2143,7 +2235,13 @@
           if (s === 'key' && !sectOpen.key && revealedKey) {
             revealedKey = ''; if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; }
           }
-          if (s === 'key' && !sectOpen.key) { pinAsk = false; pinSetup = false; pinErr = ''; }
+          if (s === 'key' && !sectOpen.key && revealedMgmtKey) {
+            revealedMgmtKey = ''; if (mgmtRevealTimer) { clearTimeout(mgmtRevealTimer); mgmtRevealTimer = null; }
+          }
+          if (s === 'key' && !sectOpen.key) {
+            pinAsk = false; pinSetup = false; pinErr = '';
+            mgmtPinAsk = false; mgmtPinSetup = false; mgmtPinErr = '';
+          }
           render();
         };
       });
@@ -2266,6 +2364,22 @@
           }
         };
       });
+      document.querySelectorAll('[data-an-range]').forEach(function (btn) {
+        btn.onclick = async function () {
+          var r = btn.getAttribute('data-an-range');
+          if (r === '30m' || r === '1h' || r === '6h' || r === '24h' || r === '48h' || r === '7d' || r === '30d') {
+            analyticsRange = r;
+            lsSet('quotaPanel.analyticsRange', r);
+            analyticsLoading = true;
+            render();
+            try {
+              analyticsState = await req('quota.getAnalytics', { range: r });
+            } catch (e) { /* ignore */ }
+            analyticsLoading = false;
+            render();
+          }
+        };
+      });
       var statsRef = document.getElementById('statsRefreshBtn');
       if (statsRef) statsRef.onclick = async function (ev) {
         ev.stopPropagation();
@@ -2306,14 +2420,66 @@
           var r = await req('quota.setManagementKey', { key: val });
           if (r && r.ok) {
             mgmtDraft = ''; mgmtEditing = false;
+            revealedMgmtKey = ''; mgmtPinAsk = false; mgmtPinSetup = false; mgmtPinErr = '';
+            if (mgmtRevealTimer) { clearTimeout(mgmtRevealTimer); mgmtRevealTimer = null; }
             if (state) state.hasMgmtKey = true;
-            analyticsState = await req('quota.getAnalytics', { force: true });
+            analyticsState = await req('quota.getAnalytics', { force: true, range: analyticsRange });
           }
         } catch (e) { /* ignore */ }
         render();
       };
+      var smgk = document.getElementById('showMgmtKey');
+      if (smgk) smgk.onclick = function () {
+        mgmtPinErr = '';
+        if (!hasPin) { mgmtPinSetup = true; mgmtPinAsk = false; render(); return; }
+        mgmtPinAsk = true; mgmtPinSetup = false; render();
+      };
+      var smp = document.getElementById('saveMgmtPin');
+      if (smp) smp.onclick = async function () {
+        var p1 = (document.getElementById('mgmtPin1') || {}).value || '';
+        var p2 = (document.getElementById('mgmtPin2') || {}).value || '';
+        if (!p1.trim()) { mgmtPinErr = L.pinRequired; render(); return; }
+        if (p1 !== p2) { mgmtPinErr = L.pinWrong; render(); return; }
+        try {
+          await req('quota.setPin', { pin: p1.trim() });
+          hasPin = true; mgmtPinSetup = false; mgmtPinAsk = false; mgmtPinErr = '';
+          var r = await req('quota.revealManagementKey', { pin: p1.trim() });
+          if (r && r.ok && r.key) {
+            revealedMgmtKey = r.key;
+            if (mgmtRevealTimer) clearTimeout(mgmtRevealTimer);
+            mgmtRevealTimer = setTimeout(function () { revealedMgmtKey = ''; mgmtRevealTimer = null; render(); }, 30000);
+          }
+          render();
+        } catch (e) { mgmtPinErr = String(e); render(); }
+      };
+      var subMgmtPin = document.getElementById('submitMgmtPin');
+      if (subMgmtPin) subMgmtPin.onclick = async function () {
+        var pin = (document.getElementById('mgmtPinAsk') || {}).value || '';
+        try {
+          var r = await req('quota.revealManagementKey', { pin: pin });
+          if (r && r.ok && r.key) {
+            revealedMgmtKey = r.key; mgmtPinAsk = false; mgmtPinErr = ''; render();
+            if (mgmtRevealTimer) clearTimeout(mgmtRevealTimer);
+            mgmtRevealTimer = setTimeout(function () { revealedMgmtKey = ''; mgmtRevealTimer = null; render(); }, 30000);
+          } else {
+            mgmtPinErr = (r && r.error === 'bad-pin') ? L.pinWrong : L.pinRequired; render();
+          }
+        } catch (e) { mgmtPinErr = String(e); render(); }
+      };
+      var cancelMgmtPin = document.getElementById('cancelMgmtPin');
+      if (cancelMgmtPin) cancelMgmtPin.onclick = function () { mgmtPinSetup = false; mgmtPinAsk = false; mgmtPinErr = ''; render(); };
+      var cpmk = document.getElementById('copyMgmtKey');
+      if (cpmk) cpmk.onclick = function (ev) {
+        ev.stopPropagation();
+        copyText(revealedMgmtKey || '', function () { cpmk.textContent = '✓'; setTimeout(function () { cpmk.textContent = '📋'; }, 1200); });
+      };
       var rmk = document.getElementById('replaceMgmtKey');
-      if (rmk) rmk.onclick = function () { mgmtEditing = true; mgmtDraft = ''; render(); };
+      if (rmk) rmk.onclick = function () {
+        mgmtEditing = true; mgmtDraft = '';
+        revealedMgmtKey = ''; mgmtPinAsk = false; mgmtPinSetup = false; mgmtPinErr = '';
+        if (mgmtRevealTimer) { clearTimeout(mgmtRevealTimer); mgmtRevealTimer = null; }
+        render();
+      };
       var cmk = document.getElementById('cancelMgmtKey');
       if (cmk) cmk.onclick = function () { mgmtEditing = false; mgmtDraft = ''; render(); };
       var clmk = document.getElementById('clearMgmtKey');
@@ -2322,6 +2488,8 @@
         try {
           await req('quota.clearManagementKey');
           mgmtDraft = ''; mgmtEditing = false;
+          revealedMgmtKey = ''; mgmtPinAsk = false; mgmtPinSetup = false; mgmtPinErr = '';
+          if (mgmtRevealTimer) { clearTimeout(mgmtRevealTimer); mgmtRevealTimer = null; }
           if (state) state.hasMgmtKey = false;
           analyticsState = { ok: false, status: 'no-key', hasMgmtKey: false, data: null };
         } catch (e) { /* ignore */ }
@@ -2399,6 +2567,12 @@
     }
 
     orca.on('theme', function () { /* CSS vars update in place; nothing needed */ });
+    orca.on('quota.updated', function (data) {
+      if (data && typeof data === 'object') {
+        state = Object.assign({}, state || {}, data);
+        render();
+      }
+    });
     refresh(false);
     setInterval(function () { refresh(false); }, 60000);
     setInterval(function () { var el = document.getElementById('countdown'); if (el && state && state.resetAt) el.textContent = fmtCountdown(state.resetAt); }, 1000);

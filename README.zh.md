@@ -16,16 +16,18 @@
 - **剩余请求数 (rpd)** — 显示当前 UTC 日的 `remaining / limit`，配有剩余额度进度条、阈值刻度线以及
   距每日 00:00 UTC 重置的实时倒计时（悬停可查看**本地时区**的重置时间）。
 - **三种模式 + 自动** — **极速**、**均衡** 和 **省流**，以及 **自动**（按剩余额度阈值选择模式）。
-  顶部还显示当前版本徽章（`v1.3.0`）。
-- **统计 (Tier 1 + Tier 2)** — 可折叠的 **统计** 分区，支持手动刷新，每个 KPI 卡片、Token/成本标签、模型/提供商区块和 30 天柱状图均配有即时 `ⓘ` 提示，同时兼顾免费层级（`$0.00`）与付费余额分析：
+  顶部还显示当前版本徽章（`v1.4.0`）。
+- **Orca 底部状态栏组件** — 紧凑的状态栏指示器（免费额度显示 `OR 900/1k` 或 `OR 524/1k · 4.2/m`，付费密钥显示 `OR $1.42 · $42.60`，未配置显示 `OR —`），按模式着色（极速绿/均衡琥珀/省流红），支持本地化悬停详情提示、60 秒后台轮询以及点击触发 **`Quota Panel: Refresh Quota`** 刷新命令。
+- **统计 (Tier 1 + Tier 2)** — 可折叠的 **统计** 分区，支持手动刷新，每个 KPI 卡片、Token/成本标签、模型/提供商区块和时序柱状图均配有即时 `ⓘ` 提示，同时兼顾免费层级（`$0.00`）与付费余额分析：
   - **Tier 1（开箱即用，无需 Management Key）** — 子标题栏内置 **`请求 (RPD)` | `消费 ($)`** 双模式切换（持久化到 `localStorage`，免费密钥自动默认 `请求 (RPD)`，月消费 >= `$1.00` 自动默认 `消费 ($)`）：
     - **`请求 (RPD)`**：实时**速率**（`req/min`、`req/s`、相对 `rpmCap` 进度条）、**小时消耗**（`req/h` + 今日峰值 RPM）、**安全速率**（至 00:00 UTC 重置前）以及**预测**，底部保留紧凑的 USD 消费摘要。
     - **`消费 ($)`**：4 个 USD KPI 卡片——**今日**（`usage_daily` + 实时 `~$X.XX/小时` 速率）、**本周**（`usage_weekly` + UTC 本周日均消费）、**本月**（`usage_monthly` + 历史总计）和**密钥限额 / 余额可用天数**（`$remaining / $limit` 进度条与可用天数，或账户余额可用天数，或`无限额`），底部保留实时 RPD 状态摘要。
-  - **Tier 2（可选 Management Key）** — 在 **API 密钥** 分区粘贴 Management API Key（`openrouter.ai/settings/keys`），强制执行**严格的只读 `GET` 白名单**（仅限 `/api/v1/activity` 与 `/api/v1/credits`），AES-256-GCM 静态加密，绝不导出到 `key.txt`。包含 **`请求 | Token | USD`** 切换条（持久化到 `localStorage`，按 `spend30d >= $1.00` 智能默认）、4 个 KPI 卡片（含**余额 / 消费**及按活跃日均估算的 `~X 天`）、Token 明细条与**成本效率标签**（`$/请求` 与 `$/1M tok`）、按当前指标动态排序的 Top-8 模型与 Top-5 提供商、30 天每日 SVG 柱状图以及 HTTP `401` / `403` 独立提示。
+  - **Tier 2（可选 Management Key）** — 在 **API 密钥** 分区粘贴 Management API Key（`openrouter.ai/settings/keys`），强制执行**严格的只读白名单**（仅限 `GET /api/v1/credits`、`GET /api/v1/activity`、`GET /api/v1/analytics/meta` 与 `POST /api/v1/analytics/query`），AES-256-GCM 静态加密，绝不导出到 `key.txt`。包含 **`30分 | 1时 | 6时 | 24时 | 48时 | 7天 | 30天`** 时间范围选择条（持久化到 `localStorage`，并在 `/analytics/query` 不可用时自动回退到 `/api/v1/activity`）、**`请求 | Token | USD`** 切换条、4 个 KPI 卡片（含**余额 / 消费**及 `~X 天`）、Token 明细条与**成本效率标签**（`$/请求` 与 `$/1M tok`）、Top-8 模型与 Top-5 提供商，以及分钟/小时/每日 SVG 柱状图。
 - **设置弹窗（模式阈值）** — 可视化 3 区间编辑器，配有实时比例进度条、两个边界滑块与数字输入框（**省流 / 均衡** 与 **均衡 / 极速**）、区间摘要列表、**恢复默认** 和 **保存阈值** 按钮。
-- **API 密钥（API 密钥 + 管理密钥）** — 统一的可折叠 **API 密钥** 分区，标题栏显示 `API ●` / `Mgmt ●` 状态徽章：
+- **API 密钥（API 密钥 + 管理密钥 + 跨安装加密保险库）** — 统一的可折叠 **API 密钥** 分区，标题栏显示 `API ●` / `Mgmt ●` 状态徽章：
   - **OpenRouter API 密钥**（或 `key.txt`）以 AES-256-GCM 静态加密，需输入本地 PIN（仅存 SHA-256 哈希）查看，支持一键复制与 30 秒自动隐藏。
-  - **管理密钥**（`orMgmtKeyEnc`，AES-256-GCM）支持行内保存、更换、解绑及只读 GET 白名单说明。
+  - **管理密钥**（`orMgmtKeyEnc`，AES-256-GCM）支持行内 **显示密钥**（共用同一 PIN 验证与 30 秒自动隐藏）、**更换** 与 **解绑**。
+  - **跨安装加密保险库**（`~/.orca/quota-panel/vault.enc`）— 在重装或切换 `local.quota-panel` / `sleet1k.quota-panel` 时自动备份与恢复加密密钥及 PIN。
 - **技能（安装与 `config.json`）** — 统一的可折叠 **技能** 分区（标题栏显示 `✓ 已安装` 徽章）：
   - **安装与目标** — 一键安装到所有 Orca 机器人（`~/.orca/bots/*/skills/quota-aware-planning`）及 OpenCode 全局镜像目录（`~/.config/opencode/skills/quota-aware-planning`，保留已有配置、密钥与模式文件），显示目标状态（`机器人: X/Y`、`OpenCode`）、一键同步及卸载。
   - **技能配置 (`config.json`)** — 紧凑的 2×2 数值表单（`cronMinutes`、`maxWorkers`、`perWorkerRpm`、`rpmCap`）以及 `defaultEffort`、`timezone` 和 `workWindowHours`，附带即时提示气泡。保存后会通过 Orca CLI 创建或更新名为 `Quota review` 的机器人自动化任务。

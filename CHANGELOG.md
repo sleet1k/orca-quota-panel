@@ -4,6 +4,27 @@ All notable changes to the OpenRouter Quota Panel are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-02
+
+### Added
+- **Analytics Time-Range Selector (`30m` | `1h` | `6h` | `24h` | `48h` | `7d` | `30d`)**:
+  - Added `AnalyticsRange`, `AnalyticsGranularity`, and `AnalyticsSource` to `src/protocol.ts`, accepting `{ force?: boolean; range?: AnalyticsRange }` in `quota.getAnalytics`.
+  - Replaced `mgmtGetOnly` with `mgmtReadOnlyRequest(url, mgmtKey, options?)` (keeping `mgmtGetOnly` as a backward-compatible wrapper) with a strict read-only allowlist: `GET /api/v1/credits`, `GET /api/v1/activity`, `GET /api/v1/analytics/meta`, and `POST /api/v1/analytics/query`.
+  - Queries `/api/v1/analytics/meta` + `/api/v1/analytics/query` with per-range caching (`2m` for `30m`/`1h`/`6h`, `5m` for `24h`/`48h`/`7d`/`30d`), `localStorage` persistence, dynamic section titles & bucket tooltips (`HH:MM`, `MM-DD HH:00`, `YYYY-MM-DD`), and automatic fallback to `/api/v1/activity` when `/analytics/query` returns 400/404/422/5xx (preserving 401/403/429 handling).
+- **Cross-Install Encrypted Vault & Management Key PIN Reveal**:
+  - Added machine-local AES-256-GCM encrypted fallback vault (`~/.orca/quota-panel/vault.enc`, mode `0o600` on POSIX, overridable via `QUOTA_PANEL_VAULT_PATH` for tests) storing encrypted API key, Management Key, and PIN hash across reinstalls and ID switches.
+  - Added `quota.revealManagementKey` RPC and **Show key** button under **API keys → Management key** using the same PIN verification/creation flow, one-click copy, and 30s/collapse auto-hide.
+- **Orca Bottom Status Bar Widget & Refresh Command**:
+  - Contributed `refresh` command (`Quota Panel: Refresh Quota`) and `quota` status bar item in `orca-plugin.json` (bumping `version` to `1.4.0` and `engines.orca` to `>=1.4.248`).
+  - Added `formatStatusBar` / `updateStatusBar` (`OR 900/1k · 4.2/m` free-tier, `OR $1.42 · $42.60` paid-heavy, `OR —` unconfigured) with mode-colored tones, localized tooltips, 60s background polling with clean `deactivate()`, and live `quota.updated` panel events.
+
+### Fixed
+- **Skill `(optional)` label contrast**: updated the `(optional)` / `(опционально)` / `(可选)` label color in `src/panel.html` from `var(--orca-muted)` to `var(--orca-muted-foreground, #8a8a93)` for crisp legibility on dark backgrounds.
+
+### Changed
+- Expanded `src/worker.test.ts` with unit tests for `mgmtReadOnlyRequest`, time-range analytics & `/activity` fallback, `vault.enc` persistence & `quota.revealManagementKey`, and `formatStatusBar` / `refresh` command.
+- Regenerated `assets/preview-{en,ru,zh}.png` and updated `assets/cover.png` (`v1.4` badge + status bar preview), `README.md`, `README.ru.md`, and `README.zh.md`.
+
 ## [1.3.1] - 2026-12-01
 
 ### Added

@@ -2,10 +2,10 @@
   "manifestVersion": 2,
   "id": "quota-panel",
   "name": "Quota Panel",
-  "version": "1.3.1",
-  "description": "Track OpenRouter free-tier RPD & live RPM pace plus paid USD balance, runway, and 30-day model analytics in Orca's sidebar. Works standalone (EN/RU/ZH).",
+  "version": "1.4.0",
+  "description": "Track OpenRouter free-tier RPD & live RPM pace plus paid USD balance, runway, and 30m–30d model analytics in Orca's sidebar and status bar. Works standalone (EN/RU/ZH).",
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.248"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -38,6 +38,21 @@
     }
   ],
   "contributes": {
+    "commands": [
+      {
+        "id": "refresh",
+        "title": "Quota Panel: Refresh Quota"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "quota",
+        "icon": "gauge",
+        "text": "OR …",
+        "tooltip": "OpenRouter Quota — click to refresh",
+        "command": "refresh"
+      }
+    ],
     "panels": [
       {
         "id": "quota-panel",
