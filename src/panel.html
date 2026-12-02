@@ -510,8 +510,11 @@
   .ql-pill:hover {
     color: var(--orca-foreground); border-color: rgba(255,255,255,.24); background: rgba(255,255,255,.06);
   }
+  .ql-star-row {
+    display: flex; align-items: center; gap: 5px;
+  }
   .ql-star {
-    width: 100%; padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 500; cursor: pointer;
+    flex: 1 1 auto; padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 500; cursor: pointer;
     border: 1px solid color-mix(in srgb, var(--balance) 38%, transparent);
     background: color-mix(in srgb, var(--balance) 10%, transparent);
     color: var(--balance); transition: all .12s;
@@ -519,6 +522,16 @@
   .ql-star:hover {
     background: color-mix(in srgb, var(--balance) 18%, transparent);
     border-color: color-mix(in srgb, var(--balance) 65%, transparent);
+  }
+  .ql-star-close {
+    flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; line-height: 1; cursor: pointer;
+    border: 1px solid var(--orca-border); background: rgba(255,255,255,.025);
+    color: var(--orca-muted-foreground); transition: all .12s;
+  }
+  .ql-star-close:hover {
+    color: var(--orca-foreground); border-color: rgba(255,255,255,.24); background: rgba(255,255,255,.06);
   }
 </style>
 </head>
@@ -728,7 +741,7 @@
         mgmtKeySave: 'Save',
         mgmtKeyReplace: 'Replace',
         mgmtKeyClear: 'Unlink',
-        mgmtKeyHint: 'Paste a Management API Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/management-keys). Personal accounts only issue Read/Write keys (read-only scope requires an Organization); this plugin enforces a strict read-only allowlist (GET /credits, /activity, /analytics/meta and POST /analytics/query only), encrypts it with AES-256-GCM, and never exports it to key.txt.',
+        mgmtKeyHint: 'Create a Read only Management Key at openrouter.ai/settings/management-keys. This plugin also enforces a strict read-only allowlist (GET /credits, /activity, /analytics/meta and POST /analytics/query), encrypts it with AES-256-GCM, and never exports it to key.txt.',
         mgmtKeyForbidden: 'OpenRouter returned 403. Insufficient permissions — a Management Key from OpenRouter Settings → Management Keys is required.',
         mgmtRateLimit: 'Rate limited (HTTP 429). Retry in {s}s.',
         statsBalance: 'Balance / Spend',
@@ -953,7 +966,7 @@
         mgmtKeySave: 'Сохранить',
         mgmtKeyReplace: 'Заменить',
         mgmtKeyClear: 'Отвязать',
-        mgmtKeyHint: 'Вставьте Management API Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/management-keys). В личных аккаунтах доступны только Read/Write ключи (read-only есть только в Organization); плагин принудительно разрешает только read-only запросы (GET /credits, /activity, /analytics/meta и POST /analytics/query), шифрует ключ (AES-256-GCM) и никогда не экспортирует его в key.txt.',
+        mgmtKeyHint: 'Создайте Management Key с уровнем доступа Read only на openrouter.ai/settings/management-keys. Плагин дополнительно ограничивает запросы только read-only эндпоинтами (GET /credits, /activity, /analytics/meta и POST /analytics/query), шифрует ключ (AES-256-GCM) и никогда не экспортирует его в key.txt.',
         mgmtKeyForbidden: 'OpenRouter вернул 403. Недостаточно прав — требуется Management Key из OpenRouter Settings → Management Keys.',
         mgmtRateLimit: 'Лимит запросов (HTTP 429). Повтор через {s}с.',
         statsBalance: 'Баланс / Расход',
@@ -1178,7 +1191,7 @@
         mgmtKeySave: '保存',
         mgmtKeyReplace: '更换',
         mgmtKeyClear: '解绑',
-        mgmtKeyHint: '请粘贴 OpenRouter Settings → Management Keys (openrouter.ai/settings/management-keys) 中的 Management API Key。个人账户仅提供读写密钥（仅 Organization 支持只读作用域）；本插件强制执行严格的只读白名单（仅限 GET /credits、/activity、/analytics/meta 与 POST /analytics/query），使用 AES-256-GCM 本地加密，且绝不导出到 key.txt。',
+        mgmtKeyHint: '请在 openrouter.ai/settings/management-keys 创建 Read only（只读）权限的 Management Key。本插件同时强制执行严格的只读白名单（仅限 GET /credits、/activity、/analytics/meta 与 POST /analytics/query），使用 AES-256-GCM 本地加密，且绝不导出到 key.txt。',
         mgmtKeyForbidden: 'OpenRouter 返回 403。权限不足——需要 OpenRouter Settings → Management Keys 中的管理密钥。',
         mgmtRateLimit: '请求受限 (HTTP 429)，{s} 秒后重试。',
         statsBalance: '余额 / 消费',
@@ -1249,6 +1262,7 @@
     let openCfg = null;
     let sectOpen = { stats: false, key: false, skill: false, logs: false };
     let keyDraft = '';
+    let apiEditing = false;
     let mgmtDraft = '';
     let mgmtEditing = false;
     let analyticsState = null;
@@ -1273,6 +1287,86 @@
     let mgmtPinErr = '';
     let hasPin = false;     // whether a PIN is set (from worker)
     let savedTimer = null;
+    const STAR_INTERVAL_MS = 20 * 60 * 1000;
+    const STAR_HIDE_MS = 60 * 1000;
+    let githubStarred = lsGet('quotaPanel.githubStarred') === '1' || lsGet('quotaPanel.githubStarred') === 'true';
+    let githubStarNextAt = (function () {
+      var n = Number(lsGet('quotaPanel.githubStarNextAt'));
+      return (Number.isFinite(n) && n > 0) ? n : 0;
+    })();
+    let starPopupVisible = false;
+    let starHideTimer = null;
+    let starHydrated = false;
+
+    function persistStarState() {
+      lsSet('quotaPanel.githubStarred', githubStarred ? '1' : '0');
+      lsSet('quotaPanel.githubStarNextAt', String(githubStarNextAt));
+      try {
+        if (orca && orca.storage && typeof orca.storage.set === 'function') {
+          Promise.resolve(orca.storage.set('githubStarred', !!githubStarred)).catch(function () { /* ignore */ });
+          Promise.resolve(orca.storage.set('githubStarNextAt', githubStarNextAt)).catch(function () { /* ignore */ });
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    function showStarPopup() {
+      if (githubStarred || starPopupVisible) return;
+      starPopupVisible = true;
+      if (starHideTimer) clearTimeout(starHideTimer);
+      starHideTimer = setTimeout(function () {
+        dismissStarPopup();
+      }, STAR_HIDE_MS);
+      if (state) render();
+    }
+
+    function dismissStarPopup() {
+      starPopupVisible = false;
+      if (starHideTimer) { clearTimeout(starHideTimer); starHideTimer = null; }
+      githubStarNextAt = Date.now() + STAR_INTERVAL_MS;
+      persistStarState();
+      if (state) render();
+    }
+
+    function acceptStarPopup() {
+      openExternalUrl('https://github.com/sleet1k/orca-quota-panel');
+      githubStarred = true;
+      starPopupVisible = false;
+      if (starHideTimer) { clearTimeout(starHideTimer); starHideTimer = null; }
+      persistStarState();
+      if (state) render();
+    }
+
+    function checkStarPopup() {
+      if (!starHydrated || githubStarred || starPopupVisible) return;
+      if (githubStarNextAt > 0 && Date.now() >= githubStarNextAt) {
+        showStarPopup();
+      }
+    }
+
+    async function hydrateStarState() {
+      try {
+        if (orca && orca.storage && typeof orca.storage.get === 'function') {
+          var sStar = await orca.storage.get('githubStarred');
+          var sNext = await orca.storage.get('githubStarNextAt');
+          if (sStar === true || sStar === '1' || sStar === 'true') {
+            githubStarred = true;
+          }
+          var parsedNext = Number(sNext);
+          if (Number.isFinite(parsedNext) && parsedNext > 0) {
+            githubStarNextAt = parsedNext;
+          }
+        }
+      } catch (e) { /* ignore */ }
+      if (!githubStarred && (!Number.isFinite(githubStarNextAt) || githubStarNextAt <= 0)) {
+        githubStarNextAt = Date.now() + STAR_INTERVAL_MS;
+        persistStarState();
+      } else {
+        // Sync hydrated state across both stores
+        persistStarState();
+      }
+      starHydrated = true;
+      checkStarPopup();
+    }
 
     function t() { return L; }
     function fmt(s, vars) {
@@ -1940,8 +2034,13 @@
       var apiPill = hasApi ? (q.keyFromTxt ? L.keySetTxt : L.keySet) : L.keyUnset;
       var mgmtPill = hasMgmt ? L.mgmtKeySet : L.mgmtKeyUnset;
 
-      var apiBody = hasApi
-        ? (revealedKey
+      var apiBody = (!hasApi || apiEditing)
+        ? '<div class="key-input-wrap">' +
+            '<input id="keyInput" type="password" placeholder="sk-or-v1-…" value="' + esc(keyDraft) + '" />' +
+            '<button class="mini-btn" id="saveKey">' + L.mgmtKeySave + '</button>' +
+            (apiEditing ? '<button class="mini-btn" id="cancelApiKey">' + L.cancel + '</button>' : '') +
+          '</div>'
+        : (revealedKey
             ? '<div class="key-input-wrap"><input id="keyReveal" type="text" readonly value="' + esc(revealedKey) + '" />' +
                 '<button class="icon-btn" id="copyKey" title="' + L.copyKey + '">📋</button></div>' +
               '<div class="cfg-note">' + L.keyHidden + ' (30s)</div>'
@@ -1962,12 +2061,9 @@
                   '</div>'
                 : '<div style="display:flex;gap:6px">' +
                     '<button class="full-btn" id="showKey" style="margin-top:0;flex:1">👁 ' + L.showKey + '</button>' +
-                    '<button class="full-btn" id="removeKey" style="margin-top:0;flex:1;color:var(--orca-destructive,#e06c6c)">' + L.removeKey + '</button>' +
-                  '</div>')
-        : '<div class="key-input-wrap">' +
-            '<input id="keyInput" type="password" placeholder="sk-or-v1-…" value="' + esc(keyDraft) + '" />' +
-          '</div>' +
-          '<button class="full-btn" id="saveKey" style="margin-top:6px">' + L.saveKey + '</button>';
+                    '<button class="full-btn" id="replaceApiKey" style="margin-top:0;flex:1">' + L.mgmtKeyReplace + '</button>' +
+                    '<button class="full-btn" id="removeKey" style="margin-top:0;flex:1;color:var(--orca-destructive,#e06c6c)">' + L.mgmtKeyClear + '</button>' +
+                  '</div>');
 
       var mgmtBody = (!hasMgmt || mgmtEditing)
         ? '<div class="key-input-wrap">' +
@@ -2283,7 +2379,12 @@
             '<button type="button" class="ql-pill" data-ext-url="https://openrouter.ai/settings/keys">' + esc(L.qlApiKeys) + '</button>' +
             '<button type="button" class="ql-pill" data-ext-url="https://openrouter.ai/settings/management-keys">' + esc(L.qlMgmtKeys) + '</button>' +
           '</div>' +
-          '<button type="button" class="ql-star" data-ext-url="https://github.com/sleet1k/orca-quota-panel">' + esc(L.qlStar) + '</button>' +
+          (starPopupVisible && !githubStarred
+            ? '<div class="ql-star-row">' +
+                '<button type="button" class="ql-star" id="starGithubBtn">' + esc(L.qlStar) + '</button>' +
+                '<button type="button" class="ql-star-close" id="starCloseBtn" title="' + esc(L.cancel) + '">×</button>' +
+              '</div>'
+            : '') +
         '</div>' +
 
         settingsModal +
@@ -2566,6 +2667,8 @@
             revealedMgmtKey = ''; if (mgmtRevealTimer) { clearTimeout(mgmtRevealTimer); mgmtRevealTimer = null; }
           }
           if (s === 'key' && !sectOpen.key) {
+            apiEditing = false; keyDraft = '';
+            mgmtEditing = false; mgmtDraft = '';
             pinAsk = false; pinSetup = false; pinErr = '';
             mgmtPinAsk = false; mgmtPinSetup = false; mgmtPinErr = '';
           }
@@ -2591,21 +2694,49 @@
       var ki = document.getElementById('keyInput');
       if (ki) {
         ki.oninput = function () { keyDraft = ki.value; };
-        document.getElementById('saveKey').onclick = async function () {
-          await req('quota.setKey', { key: keyDraft });
+      }
+      var skSave = document.getElementById('saveKey');
+      if (skSave) skSave.onclick = async function () {
+        var val = (keyDraft || '').trim();
+        if (!val) return;
+        skSave.disabled = true;
+        try {
+          await req('quota.setKey', { key: val });
+          apiEditing = false;
           keyDraft = '';
           await refresh(false);
-        };
-      }
+        } catch (e) { skSave.disabled = false; }
+      };
+      var cak = document.getElementById('cancelApiKey');
+      if (cak) cak.onclick = function () { apiEditing = false; keyDraft = ''; render(); };
+      var rak = document.getElementById('replaceApiKey');
+      if (rak) rak.onclick = function () {
+        apiEditing = true; keyDraft = ''; revealedKey = ''; pinAsk = false; pinSetup = false; pinErr = '';
+        if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; }
+        render();
+        var inp = document.getElementById('keyInput');
+        if (inp) inp.focus();
+      };
       var rk = document.getElementById('removeKey');
       if (rk) rk.onclick = async function () {
         var b = this; var old = b.textContent; b.disabled = true; b.textContent = '…';
         try {
           await req('quota.setKey', { key: '' });
-          keyDraft = ''; revealedKey = ''; pinSetup = false; pinAsk = false; hasPin = false;
+          apiEditing = false; keyDraft = ''; revealedKey = ''; pinSetup = false; pinAsk = false; hasPin = false;
           if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; }
           await refresh(false);
         } catch (e) { b.textContent = old; b.disabled = false; }
+      };
+
+      var starBtn = document.getElementById('starGithubBtn');
+      if (starBtn) starBtn.onclick = function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        acceptStarPopup();
+      };
+      var starClose = document.getElementById('starCloseBtn');
+      if (starClose) starClose.onclick = function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        dismissStarPopup();
       };
 
       var sk = document.getElementById('showKey');
@@ -2901,7 +3032,9 @@
       }
     });
     refresh(false);
+    hydrateStarState();
     setInterval(function () { refresh(false); }, 60000);
+    setInterval(checkStarPopup, 30000);
     setInterval(function () { var el = document.getElementById('countdown'); if (el && state && state.resetAt) el.textContent = fmtCountdown(state.resetAt); }, 1000);
     }
 

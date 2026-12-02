@@ -22,11 +22,11 @@
   - **Tier 1（开箱即用，无需 Management Key）** — 子标题栏内置 **`请求 (RPD)` | `消费 ($)`** 双模式切换（持久化到 `localStorage`，免费密钥自动默认 `请求 (RPD)`，月消费 >= `$1.00` 自动默认 `消费 ($)`）：
     - **`请求 (RPD)`**：实时**速率**（`req/min`、`req/s`、相对 `rpmCap` 进度条）、**小时消耗**（`req/h` + 今日峰值 RPM）、**安全速率**（至 00:00 UTC 重置前）以及**预测**，底部保留紧凑的 USD 消费摘要。
     - **`消费 ($)`**：4 个 USD KPI 卡片——**今日**（`usage_daily` + 实时 `~$X.XX/小时` 速率）、**本周**（`usage_weekly` + UTC 本周日均消费）、**本月**（`usage_monthly` + 历史总计）和**密钥限额 / 余额可用天数**（`$remaining / $limit` 进度条与可用天数，或账户余额可用天数，或`无限额`），底部保留实时 RPD 状态摘要。
-  - **Tier 2（可选 Management Key）** — 在 **API 密钥** 分区粘贴 Management API Key（`openrouter.ai/settings/keys`），强制执行**严格的只读白名单**（仅限 `GET /api/v1/credits`、`GET /api/v1/activity`、`GET /api/v1/analytics/meta` 与 `POST /api/v1/analytics/query`），AES-256-GCM 静态加密，绝不导出到 `key.txt`。包含 **`30分 | 1时 | 6时 | 24时 | 48时 | 7天 | 30天`** 时间范围选择条（持久化到 `localStorage`，并在 `/analytics/query` 不可用时自动回退到 `/api/v1/activity`）、**`请求 | Token | USD`** 切换条、4 个 KPI 卡片（含**余额 / 消费**及 `~X 天`）、Token 明细条与**成本效率标签**（`$/请求` 与 `$/1M tok`）、Top-8 模型与 Top-5 提供商，以及分钟/小时/每日 SVG 柱状图。
+  - **Tier 2（可选 Management Key）** — 在 `openrouter.ai/settings/management-keys` 创建 **Access level: Read only** 的 Management Key 并粘贴到 **API 密钥** 分区。作为纵深防御，本插件同时强制执行**严格的只读白名单**（仅限 `GET /api/v1/credits`、`GET /api/v1/activity`、`GET /api/v1/analytics/meta` 与 `POST /api/v1/analytics/query`），AES-256-GCM 静态加密，绝不导出到 `key.txt`。包含 **`30分 | 1时 | 6时 | 24时 | 48时 | 7天 | 30天`** 时间范围选择条（持久化到 `localStorage`，并在 `/analytics/query` 不可用时自动回退到 `/api/v1/activity`）、**`请求 | Token | USD`** 切换条、4 个 KPI 卡片（含**余额 / 消费**及 `~X 天`）、Token 明细条与**成本效率标签**（`$/请求` 与 `$/1M tok`）、Top-8 模型与 Top-5 提供商，以及分钟/小时/每日 SVG 柱状图。
 - **设置弹窗（阈值与状态栏）** — 双标签页设置：**阈值**（可视化 3 区间编辑器、滑块与数字输入框、**恢复默认** 和 **保存阈值**）与 **状态栏**（深色实时状态栏迷你预览、7 种显示格式按钮、显示/前缀/速率开关与点击操作切换，实时生效无需重启）。
-- **内置快捷链接与获取密钥按钮** — 在 **API 密钥** 分区提供 **获取密钥 ↗** 快捷按钮，并在面板底部提供快捷链接栏（`OpenRouter ↗`、`余额 ↗`、`API 密钥 ↗`、`管理密钥 ↗`）及 **★ 在 GitHub 点赞 ↗** 按钮。
+- **内置快捷链接与获取密钥按钮** — 在 **API 密钥** 分区提供 **获取密钥 ↗** 快捷按钮，在面板底部提供快捷链接栏（`OpenRouter ↗`、`余额 ↗`、`API 密钥 ↗`、`管理密钥 ↗`），以及非侵入式定期弹出且可永久关闭的 **★ 在 GitHub 点赞 ↗** 提示。
 - **API 密钥（API 密钥 + 管理密钥 + 跨安装加密保险库）** — 统一的可折叠 **API 密钥** 分区，标题栏显示 `API ●` / `Mgmt ●` 状态徽章：
-  - **OpenRouter API 密钥**（或 `key.txt`）以 AES-256-GCM 静态加密，需输入本地 PIN（仅存 SHA-256 哈希）查看，支持一键复制与 30 秒自动隐藏。
+  - **OpenRouter API 密钥**（或 `key.txt`）以 AES-256-GCM 静态加密，需输入本地 PIN（仅存 SHA-256 哈希）查看，支持一键复制、30 秒自动隐藏、**更换** 与 **解绑**。
   - **管理密钥**（`orMgmtKeyEnc`，AES-256-GCM）支持行内 **显示密钥**（共用同一 PIN 验证与 30 秒自动隐藏）、**更换** 与 **解绑**。
   - **跨安装加密保险库**（`~/.orca/quota-panel/vault.enc`）— 在重装或切换 `local.quota-panel` / `sleet1k.quota-panel` 时自动备份与恢复加密密钥及 PIN。
 - **技能（安装与 `config.json`）** — 统一的可折叠 **技能** 分区（标题栏显示 `✓ 已安装` 徽章）：

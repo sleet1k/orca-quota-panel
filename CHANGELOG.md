@@ -18,8 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Contributed `open` (`Quota Panel: Open Panel`) and `refresh` (`Quota Panel: Refresh Quota`) commands in `orca-plugin.json` (with `statusBarItems[0].command` set to `open`, plus `author` and `homepage` metadata).
   - Added `StatusBarConfig` (`visible`, `mode`: `'auto' | 'rpd' | 'percent' | 'bars' | 'spend' | 'balance' | 'combined'`, `showPace`, `showPrefix`, `clickAction`: `'open' | 'refresh'`) and `quota.setStatusBarConfig` RPC in `src/protocol.ts` and `src/worker.ts`, with immediate status bar re-rendering, `quota.updated` broadcasts, `latestCachedBalance` hydration on `activate()`, and clean 1-line localized summaries from `open` / `refresh`.
   - Upgraded the `⚙` Settings modal in `src/panel.html` with a 2-tab switcher (**Thresholds** | **Status bar**) featuring a live miniature dark status-bar preview, 7 format pills, prefix/pace/visibility toggles, and click-action switcher.
-- **Built-in Quick Links & Inline Key Creation Links**:
-  - Added `openExternalUrl` (`window.orca.shell.openExternal` with `window.open` fallback), inline **Get key ↗** buttons next to API key and Management key headers (and updated `mgmtKeyHint` to `openrouter.ai/settings/management-keys`), plus a compact **Quick Links** footer (`OpenRouter ↗`, `Credits ↗`, `API Keys ↗`, `Mgmt Keys ↗`, and `★ Star on GitHub ↗`).
+- **Built-in Quick Links, Inline Key Creation & Non-Intrusive Star CTA**:
+  - Added `openExternalUrl` (`window.orca.shell.openExternal` with `window.open` fallback), inline **Get key ↗** buttons next to API key and Management key headers, a compact 4-pill **Quick Links** footer (`OpenRouter ↗`, `Credits ↗`, `API Keys ↗`, `Mgmt Keys ↗`), and a non-intrusive periodic (20-minute interval, 60s auto-hide) & permanently dismissible **★ Star on GitHub ↗** banner persisted in both `orca.storage` and `localStorage`.
+  - Added a symmetric **Replace** button (`#replaceApiKey`) and inline edit/cancel flow for the OpenRouter API Key matching the Management Key row.
+  - Updated `mgmtKeyHint` (EN/RU/ZH) and docs to instruct users to select **Access level: Read only** at `openrouter.ai/settings/management-keys`, with the client-side read-only allowlist enforced as defense-in-depth.
 
 ### Fixed
 - **Skill `(optional)` label contrast**: updated the `(optional)` / `(опционально)` / `(可选)` label color in `src/panel.html` from `var(--orca-muted)` to `var(--orca-muted-foreground, #8a8a93)` for crisp legibility on dark backgrounds.
