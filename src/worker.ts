@@ -465,6 +465,60 @@ export interface MgmtRequestOptions {
  *   - POST https://openrouter.ai/api/v1/analytics/query
  * Rejects any other URL or HTTP method before calling fetch.
  */
+/**
+ * Format thrown fetch/network errors (e.g. Node undici `TypeError: fetch failed`)
+ * into concise human-readable text with root cause code when available.
+ */
+export function formatNetworkError(e: unknown): string {
+  const cause = (e as any)?.cause
+  const code = cause?.code || cause?.errno || cause?.name
+  const msg = cause?.message || (e instanceof Error ? e.message : String(e))
+  return code ? `Network error (${code})` : `Network error: ${msg}`
+}
+
+/**
+ * Fetch wrapper that forces `Connection: close` (avoiding stale pooled keep-alive
+ * sockets across 60s polls), attaches an AbortSignal timeout, and retries once on
+ * thrown network/timeout errors (never retrying returned HTTP responses).
+ */
+export async function fetchWithRetry(
+  url: string,
+  init: RequestInit = {},
+  retries = 1,
+  timeoutMs = 15_000,
+  fetchImpl: typeof fetch = fetch
+): Promise<Response> {
+  let headers: HeadersInit
+  if (init.headers instanceof Headers) {
+    const h = new Headers(init.headers)
+    h.set('Connection', 'close')
+    headers = h
+  } else if (Array.isArray(init.headers)) {
+    headers = [...init.headers.filter(([k]) => k.toLowerCase() !== 'connection'), ['Connection', 'close']]
+  } else {
+    headers = { ...(init.headers as Record<string, string> | undefined), Connection: 'close' }
+  }
+
+  let lastErr: unknown
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const signal = init.signal ?? (
+        typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(timeoutMs)
+          : undefined
+      )
+      return await fetchImpl(url, { ...init, headers, ...(signal ? { signal } : {}) })
+    } catch (e) {
+      lastErr = e
+      if (attempt < retries) {
+        const delayMs = process.env.NODE_TEST_CONTEXT ? 0 : 250
+        if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs))
+      }
+    }
+  }
+  throw lastErr
+}
+
 export async function mgmtReadOnlyRequest(
   url: string,
   mgmtKey: string,
@@ -476,23 +530,23 @@ export async function mgmtReadOnlyRequest(
     if (!MGMT_GET_ALLOWLIST.has(url)) {
       throw new Error(`mgmtReadOnlyRequest blocked non-allowlisted GET URL: ${url}`)
     }
-    return fetchImpl(url, {
+    return fetchWithRetry(url, {
       method: 'GET',
       headers: { Authorization: `Bearer ${mgmtKey}` }
-    })
+    }, 1, 15_000, fetchImpl)
   }
   if (method === 'POST') {
     if (url !== MGMT_POST_QUERY_URL) {
       throw new Error(`mgmtReadOnlyRequest blocked non-allowlisted POST URL: ${url}`)
     }
-    return fetchImpl(url, {
+    return fetchWithRetry(url, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${mgmtKey}`,
         'Content-Type': 'application/json'
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : '{}'
-    })
+    }, 1, 15_000, fetchImpl)
   }
   throw new Error(`mgmtReadOnlyRequest blocked disallowed HTTP method ${method} for ${url}`)
 }
@@ -1202,6 +1256,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (bestBal !== null) latestCachedBalance = bestBal
   }).catch(() => { /* ignore */ })
   let lastSnapshot: QuotaSnapshot | null = null
+  let lastGoodSnapshot: QuotaSnapshot | null = null
+  let consecutiveNetErrors = 0
   const rec = (level: string, line: string): void => {
     LOG.push({ ts: Date.now(), level, line })
     if (LOG.length > 50) LOG.splice(0, LOG.length - 50)
@@ -1298,6 +1354,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         rec('warn', 'OpenRouter key cleared')
       }
       lastQuotaHttpErr = null
+      lastGoodSnapshot = null
+      consecutiveNetErrors = 0
       return { ok: true, hasKey: !!k }
     } catch (e) {
       rec('error', 'setKey failed: ' + String(e))
@@ -1993,21 +2051,64 @@ async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
   const emptyUsage: KeyUsageStats = { daily: null, weekly: null, monthly: null, total: null, limit: null, limitRemaining: null }
   const base = { resetAt, updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, statusBarConfig, cachedBalance: latestCachedBalance, lang, version: PLUGIN_VERSION }
   if (!key) {
+    lastGoodSnapshot = null
+    consecutiveNetErrors = 0
     rec('warn', 'no OpenRouter key set')
-    const snap: QuotaSnapshot = { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+    const snap: QuotaSnapshot = { ok: false, stale: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+    lastSnapshot = snap
+    updateStatusBar(orca, snap, statusBarConfig)
+    return snap
+  }
+  const handleTransientFailure = (errText: string): QuotaSnapshot => {
+    consecutiveNetErrors += 1
+    if (lastQuotaHttpErr !== errText) {
+      rec('error', 'quota.get failed: ' + errText)
+      lastQuotaHttpErr = errText
+    }
+    const snap: QuotaSnapshot = lastGoodSnapshot
+      ? {
+          ...lastGoodSnapshot,
+          ...base,
+          ok: false,
+          stale: true,
+          error: errText,
+          effectiveMode: effective(lastGoodSnapshot.remaining, manualMode, thresholds)
+        }
+      : {
+          ok: false,
+          stale: false,
+          error: errText,
+          used: 0,
+          limit: 0,
+          remaining: 0,
+          creditsRemaining: null,
+          isFreeTier: false,
+          keyUsage: emptyUsage,
+          liveRate: emptyLiveRate(defaultCap, resetAt, now),
+          liveSpend: emptyLiveSpend(),
+          ...base,
+          effectiveMode: effective(0, manualMode, thresholds)
+        }
     lastSnapshot = snap
     updateStatusBar(orca, snap, statusBarConfig)
     return snap
   }
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${key}` } })
+    const res = await fetchWithRetry('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${key}` } })
     if (!res.ok) {
+      if (res.status >= 500) {
+        return handleTransientFailure(`OpenRouter ${res.status}`)
+      }
+      if (res.status === 401 || res.status === 403) {
+        lastGoodSnapshot = null
+        consecutiveNetErrors = 0
+      }
       const errTag = `OpenRouter /api/v1/key HTTP ${res.status}`
       if (lastQuotaHttpErr !== errTag) {
         rec('error', errTag)
         lastQuotaHttpErr = errTag
       }
-      const snap: QuotaSnapshot = { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
+      const snap: QuotaSnapshot = { ok: false, stale: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
       lastSnapshot = snap
       updateStatusBar(orca, snap, statusBarConfig)
       return snap
@@ -2034,6 +2135,7 @@ async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
     const { liveRate, liveSpend } = await recordAndComputeLiveRate(orca, now, used, remaining, limit, resetAt, rpmCap, keyUsage)
     const snap: QuotaSnapshot = {
       ok: true,
+      stale: false,
       used,
       limit,
       remaining,
@@ -2045,15 +2147,13 @@ async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
       ...base,
       effectiveMode: effective(remaining, manualMode, thresholds)
     }
+    lastGoodSnapshot = snap
+    consecutiveNetErrors = 0
     lastSnapshot = snap
     updateStatusBar(orca, snap, statusBarConfig)
     return snap
   } catch (e) {
-    rec('error', 'quota.get failed: ' + String(e))
-    const snap: QuotaSnapshot = { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
-    lastSnapshot = snap
-    updateStatusBar(orca, snap, statusBarConfig)
-    return snap
+    return handleTransientFailure(formatNetworkError(e))
   }
 }
 
@@ -2181,7 +2281,7 @@ export function formatStatusBar(
         : `OpenRouter: API key not set — ${clickHint}`
     return { id: 'quota', visible: true, text: `${prefix}—`, icon: 'gauge', tone: 'neutral', tooltip }
   }
-  if (!snapshot.ok) {
+  if (!snapshot.ok && !snapshot.stale) {
     const err = snapshot.error || 'Error'
     const tooltip = lg === 'ru'
       ? `OpenRouter: ${err} — ${clickHint}`
@@ -2192,9 +2292,10 @@ export function formatStatusBar(
   }
 
   const tone: 'success' | 'warning' | 'danger' =
-    snapshot.effectiveMode === 'turbo' ? 'success'
-      : snapshot.effectiveMode === 'balance' ? 'warning'
-        : 'danger'
+    (!snapshot.ok && snapshot.stale) ? 'warning'
+      : snapshot.effectiveMode === 'turbo' ? 'success'
+        : snapshot.effectiveMode === 'balance' ? 'warning'
+          : 'danger'
 
   const remStr = fmtCompactRpd(snapshot.remaining)
   const limStr = fmtCompactRpd(snapshot.limit)
@@ -2260,11 +2361,19 @@ export function formatStatusBar(
     ? (lg === 'ru' ? ` · Баланс $${cachedBalance.toFixed(2)}` : lg === 'zh' ? ` · 余额 $${cachedBalance.toFixed(2)}` : ` · Balance $${cachedBalance.toFixed(2)}`)
     : ''
 
+  const stalePart = (!snapshot.ok && snapshot.stale)
+    ? (lg === 'ru'
+      ? ` · Временный сбой (${snapshot.error || 'Error'}), показаны последние данные`
+      : lg === 'zh'
+        ? ` · 临时错误 (${snapshot.error || 'Error'})，显示上次数据`
+        : ` · Temporary error (${snapshot.error || 'Error'}), showing last reading`)
+    : ''
+
   const tooltip = lg === 'ru'
-    ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · Сброс через ${resetStr} · Сегодня ${todaySpend}${balPart} · ${clickHint}`
+    ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · Сброс через ${resetStr} · Сегодня ${todaySpend}${balPart}${stalePart} · ${clickHint}`
     : lg === 'zh'
-      ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · ${resetStr} 后重置 · 今日 ${todaySpend}${balPart} · ${clickHint}`
-      : `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD left (${pct}%)${rpmPart} · Reset in ${resetStr} · Today ${todaySpend}${balPart} · ${clickHint}`
+      ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · ${resetStr} 后重置 · 今日 ${todaySpend}${balPart}${stalePart} · ${clickHint}`
+      : `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD left (${pct}%)${rpmPart} · Reset in ${resetStr} · Today ${todaySpend}${balPart}${stalePart} · ${clickHint}`
 
   return { id: 'quota', visible: true, text, icon: 'gauge', tone, tooltip }
 }

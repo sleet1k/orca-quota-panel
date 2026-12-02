@@ -151,6 +151,7 @@ declare module 'orca' {
     'quota.get': {
       output: {
         ok: boolean
+        stale?: boolean
         error?: string
         used: number
         limit: number

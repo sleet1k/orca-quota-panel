@@ -1155,3 +1155,187 @@ test('legacy analyticsCacheByRange entries without v: 2 are ignored on hydration
     try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
   }
 })
+
+test('fetchWithRetry retries once on transient TypeError fetch failed and succeeds', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  const origKey = process.env.OPENROUTER_API_KEY
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-retry-once-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-retry-once-test'
+
+  let calls = 0
+  let sawCloseHeader = false
+  globalThis.fetch = (async (_url: string | URL, init?: RequestInit) => {
+    calls += 1
+    const h = init?.headers as Record<string, string> | undefined
+    if (h && (h.Connection === 'close' || h.connection === 'close')) sawCloseHeader = true
+    if (calls === 1) {
+      const err = new TypeError('fetch failed') as TypeError & { cause?: unknown }
+      err.cause = { code: 'ECONNRESET', message: 'socket hang up' }
+      throw err
+    }
+    return new Response(JSON.stringify({
+      data: { free_model_daily_requests: { used: 120, limit: 1000, remaining: 880 }, is_free_tier: true }
+    }), { status: 200 })
+  }) as typeof fetch
+
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+  try {
+    const res = await worker.request('quota.get', {})
+    assert.equal(calls, 2)
+    assert.equal(sawCloseHeader, true)
+    assert.equal(res.ok, true)
+    assert.equal(res.stale, false)
+    assert.equal(res.error, undefined)
+    assert.equal(res.used, 120)
+    assert.equal(res.remaining, 880)
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+    try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+})
+
+test('persistent network failure preserves lastGoodSnapshot as stale, deduplicates logs, logs recovery, and formats status bar as warning', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  const origKey = process.env.OPENROUTER_API_KEY
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-stale-net-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-stale-net-test'
+
+  let failNet = false
+  globalThis.fetch = (async () => {
+    if (failNet) {
+      const err = new TypeError('fetch failed') as TypeError & { cause?: unknown }
+      err.cause = { code: 'ETIMEDOUT', message: 'connect ETIMEDOUT' }
+      throw err
+    }
+    return new Response(JSON.stringify({
+      data: { free_model_daily_requests: { used: 100, limit: 1000, remaining: 900 }, is_free_tier: true }
+    }), { status: 200 })
+  }) as typeof fetch
+
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+  try {
+    await worker.request('quota.clearLogs', {})
+
+    const good = await worker.request('quota.get', {})
+    assert.equal(good.ok, true)
+    assert.equal(good.used, 100)
+    assert.equal(good.limit, 1000)
+    assert.equal(good.remaining, 900)
+    assert.equal(good.effectiveMode, 'turbo')
+
+    failNet = true
+    const stale1 = await worker.request('quota.get', {})
+    const stale2 = await worker.request('quota.get', {})
+    assert.equal(stale1.ok, false)
+    assert.equal(stale1.stale, true)
+    assert.equal(stale1.error, 'Network error (ETIMEDOUT)')
+    assert.equal(stale1.used, 100)
+    assert.equal(stale1.limit, 1000)
+    assert.equal(stale1.remaining, 900)
+    assert.equal(stale1.effectiveMode, 'turbo')
+
+    assert.equal(stale2.ok, false)
+    assert.equal(stale2.stale, true)
+    assert.equal(stale2.remaining, 900)
+
+    const logsDuringErr = await worker.request('quota.getLogs', {})
+    const errCount = logsDuringErr.lines.filter((l: any) => l.line === 'quota.get failed: Network error (ETIMEDOUT)').length
+    assert.equal(errCount, 1)
+
+    const sbStale = formatStatusBar(stale1, null, Date.UTC(2026, 11, 2, 10, 0, 0))
+    assert.equal(sbStale.tone, 'warning')
+    assert.equal(sbStale.text.includes('!'), false)
+    assert.equal(sbStale.text, 'OR 900/1k')
+    assert.equal(sbStale.tooltip.includes('Network error (ETIMEDOUT)'), true)
+
+    failNet = false
+    const recovered1 = await worker.request('quota.get', {})
+    const recovered2 = await worker.request('quota.get', {})
+    assert.equal(recovered1.ok, true)
+    assert.equal(recovered1.stale, false)
+    assert.equal(recovered2.ok, true)
+
+    const logsAfterRec = await worker.request('quota.getLogs', {})
+    const recCount = logsAfterRec.lines.filter((l: any) => l.line === 'OpenRouter /api/v1/key recovered (HTTP 200)').length
+    assert.equal(recCount, 1)
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+    try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+})
+
+test('HTTP 401 after successful quota.get clears stale data and renders OR !', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  const origKey = process.env.OPENROUTER_API_KEY
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-401-clears-stale-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-401-clear-test'
+
+  let status = 200
+  globalThis.fetch = (async () => {
+    if (status !== 200) {
+      return new Response(JSON.stringify({ error: { message: 'Unauthorized' } }), { status })
+    }
+    return new Response(JSON.stringify({
+      data: { free_model_daily_requests: { used: 50, limit: 1000, remaining: 950 }, is_free_tier: true }
+    }), { status: 200 })
+  }) as typeof fetch
+
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+  try {
+    const good = await worker.request('quota.get', {})
+    assert.equal(good.ok, true)
+    assert.equal(good.remaining, 950)
+
+    status = 401
+    const bad = await worker.request('quota.get', {})
+    assert.equal(bad.ok, false)
+    assert.equal(bad.stale, false)
+    assert.equal(bad.used, 0)
+    assert.equal(bad.limit, 0)
+    assert.equal(bad.remaining, 0)
+    assert.equal(bad.error, 'OpenRouter 401')
+
+    const sb = formatStatusBar(bad, null, Date.UTC(2026, 11, 2, 10, 0, 0))
+    assert.equal(sb.tone, 'danger')
+    assert.equal(sb.text, 'OR !')
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+    try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+})

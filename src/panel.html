@@ -261,6 +261,7 @@
   .full-btn:hover { background: var(--orca-accent); }
 
   .err { color: var(--eco); font-size: 12px; margin: 8px 0; }
+  .err.stale-err { color: var(--balance); opacity: 0.92; }
   .sep { height: 1px; background: var(--orca-border); margin: 12px 0; }
   .tooltip { position: relative; }
   .tooltip:hover::after {
@@ -675,6 +676,7 @@
         spendNoLimit: 'No key limit',
         runwayTpl: '~{d}d',
         runwayAtAvgTpl: '~{d}d at {a}/d',
+        staleErrPrefix: 'Temporary error (showing last reading): ',
         rpdStatusLine: 'RPD: {u} / {l} · {r} req/min',
         unitReqShort: 'req',
         unitTokShort: 'tok',
@@ -903,6 +905,7 @@
         spendNoLimit: 'Без лимита',
         runwayTpl: '~{d} дн',
         runwayAtAvgTpl: '~{d} дн при {a}/д',
+        staleErrPrefix: 'Временный сбой (показаны последние данные): ',
         rpdStatusLine: 'RPD: {u} / {l} · {r} запр/мин',
         unitReqShort: 'запр.',
         unitTokShort: 'ток',
@@ -1131,6 +1134,7 @@
         spendNoLimit: '无限额',
         runwayTpl: '~{d} 天',
         runwayAtAvgTpl: '~{d} 天 (按 {a}/天)',
+        staleErrPrefix: '临时错误（显示上次数据）：',
         rpdStatusLine: 'RPD: {u} / {l} · {r} 请求/分',
         unitReqShort: '请求',
         unitTokShort: 'tok',
@@ -1432,11 +1436,11 @@
       if (!q || !q.hasKey) {
         return { visible: true, text: prefix + '—', color: '#8a8a93' };
       }
-      if (!q.ok) {
+      if (!q.ok && !q.stale) {
         return { visible: true, text: prefix + '!', color: COLORS.eco };
       }
       var eff = q.effectiveMode || 'turbo';
-      var color = COLORS[eff] || COLORS.turbo;
+      var color = (!q.ok && q.stale) ? COLORS.balance : (COLORS[eff] || COLORS.turbo);
       var remStr = fmtCompactRpdPreview(q.remaining);
       var limStr = fmtCompactRpdPreview(q.limit);
       var pct = q.limit > 0 ? Math.max(0, Math.min(100, Math.round((q.remaining / q.limit) * 100))) : 0;
@@ -1712,6 +1716,7 @@
 
     function fmtRunwayDays(days) {
       if (typeof days !== 'number' || !isFinite(days)) return '—';
+      if (days >= 999) return '999+';
       if (days >= 10 || Math.abs(days - Math.round(days)) < 0.05) return String(Math.round(days));
       return days.toFixed(1);
     }
@@ -2251,7 +2256,11 @@
           '</div>' +
         '</div>';
 
-      const errBlock = (!q.ok && q.error) ? '<div class="err">' + q.error + '</div>' : '';
+      const errBlock = (!q.ok && q.error)
+        ? (q.stale
+          ? '<div class="err stale-err">' + esc((L.staleErrPrefix || '') + q.error) + '</div>'
+          : '<div class="err">' + esc(q.error) + '</div>')
+        : '';
 
       // --- Settings modal (redesigned 3-zone visual thresholds editor) ---
       const maxLim = (q.limit && q.limit > 0) ? q.limit : 1000;
