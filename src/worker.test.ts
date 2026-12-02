@@ -7,30 +7,37 @@ import * as main from './worker'
 import { aggregateAnalytics, formatStatusBar, mgmtGetOnly, mgmtReadOnlyRequest } from './worker'
 
 test('stores thresholds and per-mode config, and reports them back', async () => {
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  process.env.QUOTA_PANEL_KEY_FILE = 'none'
   const host = mockHost({ storage: {} })
   const worker = await mountWorker(main, { host })
 
-  // setThresholds persists to storage and echoes the values.
-  assert.deepEqual(await worker.request('quota.setThresholds', { turboAbove: 600, ecoBelow: 120 }), {
-    ok: true,
-    turboAbove: 600,
-    ecoBelow: 120
-  })
+  try {
+    // setThresholds persists to storage and echoes the values.
+    assert.deepEqual(await worker.request('quota.setThresholds', { turboAbove: 600, ecoBelow: 120 }), {
+      ok: true,
+      turboAbove: 600,
+      ecoBelow: 120
+    })
 
-  // setModeConfig persists one mode's config.
-  const cfg = await worker.request('quota.setModeConfig', {
-    mode: 'turbo',
-    config: { effort: 'xhigh', workers: 3, subagents: false }
-  })
-  assert.equal(cfg.ok, true)
-  assert.deepEqual(cfg.config, { effort: 'xhigh', workers: 3, subagents: false })
+    // setModeConfig persists one mode's config.
+    const cfg = await worker.request('quota.setModeConfig', {
+      mode: 'turbo',
+      config: { effort: 'xhigh', workers: 3, subagents: false }
+    })
+    assert.equal(cfg.ok, true)
+    assert.deepEqual(cfg.config, { effort: 'xhigh', workers: 3, subagents: false })
 
-  // The stored data survives in host storage.
-  const data = host.data().storage as Record<string, unknown>
-  assert.deepEqual(data.thresholds, { turboAbove: 600, ecoBelow: 120 })
+    // The stored data survives in host storage.
+    const data = host.data().storage as Record<string, unknown>
+    assert.deepEqual(data.thresholds, { turboAbove: 600, ecoBelow: 120 })
 
-  assert.deepEqual(worker.refusals, [])
-  await worker.deactivate()
+    assert.deepEqual(worker.refusals, [])
+  } finally {
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
+    await worker.deactivate()
+  }
 })
 
 test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/429/cache handling', async () => {
@@ -40,8 +47,10 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
   const origFetch = globalThis.fetch
   const origKey = process.env.OPENROUTER_API_KEY
   const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
   const tmpDir = mkdtempSync(join(tmpdir(), 'qp-test-'))
   process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
   let fetchCalls = 0
   let mode: 'ok' | '401' | '403' | '429' | 'credits403' = 'ok'
   process.env.OPENROUTER_API_KEY = 'sk-or-v1-test-regular'
@@ -192,6 +201,8 @@ test('extracts Tier 1 key usage stats and aggregates Tier 2 analytics with 403/4
     else process.env.OPENROUTER_API_KEY = origKey
     if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
     else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
     rmSync(tmpDir, { recursive: true, force: true })
     await worker.deactivate()
   }
@@ -237,7 +248,9 @@ test('liveRate records rolling samples, computes RPM/RPH/ETA, and resets on used
   const origFetch = globalThis.fetch
   const origNow = Date.now
   const origKey = process.env.OPENROUTER_API_KEY
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
   process.env.OPENROUTER_API_KEY = 'sk-or-v1-test-free'
+  process.env.QUOTA_PANEL_KEY_FILE = 'none'
 
   let nowMs = Date.UTC(2026, 10, 30, 12, 0, 0)
   Date.now = () => nowMs
@@ -283,6 +296,8 @@ test('liveRate records rolling samples, computes RPM/RPH/ETA, and resets on used
     globalThis.fetch = origFetch
     if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
     else process.env.OPENROUTER_API_KEY = origKey
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
     await worker.deactivate()
   }
 })
@@ -312,7 +327,9 @@ test('liveSpend computes usdPerHour, weekAvgPerDay, keyLimitPctRemaining, and ke
   const origFetch = globalThis.fetch
   const origNow = Date.now
   const origKey = process.env.OPENROUTER_API_KEY
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
   process.env.OPENROUTER_API_KEY = 'sk-or-v1-test-paid'
+  process.env.QUOTA_PANEL_KEY_FILE = 'none'
 
   // 2026-12-02 is Wednesday (UTC day 3 -> elapsedDaysInWeek = 3)
   let nowMs = Date.UTC(2026, 11, 2, 10, 0, 0)
@@ -372,6 +389,8 @@ test('liveSpend computes usdPerHour, weekAvgPerDay, keyLimitPctRemaining, and ke
     globalThis.fetch = origFetch
     if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
     else process.env.OPENROUTER_API_KEY = origKey
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
     await worker.deactivate()
   }
 })
@@ -442,8 +461,10 @@ test('mgmtReadOnlyRequest enforces strict read-only allowlist without calling fe
 test('time-range analytics queries /analytics/query and gracefully falls back to /activity on 404/5xx', async () => {
   const origFetch = globalThis.fetch
   const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
   const tmpDir = mkdtempSync(join(tmpdir(), 'qp-range-'))
   process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
   const host = mockHost({ storage: {} })
   const worker = await mountWorker(main, { host })
 
@@ -522,6 +543,8 @@ test('time-range analytics queries /analytics/query and gracefully falls back to
     globalThis.fetch = origFetch
     if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
     else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
     rmSync(tmpDir, { recursive: true, force: true })
     await worker.deactivate()
   }
@@ -529,13 +552,16 @@ test('time-range analytics queries /analytics/query and gracefully falls back to
 
 test('encrypted vault persists keys & PIN across fresh storage, and revealManagementKey verifies PIN', async () => {
   const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
   const origKey = process.env.OPENROUTER_API_KEY
   const origMgmt = process.env.OPENROUTER_MANAGEMENT_KEY
   delete process.env.OPENROUTER_API_KEY
   delete process.env.OPENROUTER_MANAGEMENT_KEY
   const tmpDir = mkdtempSync(join(tmpdir(), 'qp-vault-'))
   const vaultPath = join(tmpDir, 'vault.enc')
+  const keyFilePath = join(tmpDir, 'key.txt')
   process.env.QUOTA_PANEL_VAULT_PATH = vaultPath
+  process.env.QUOTA_PANEL_KEY_FILE = keyFilePath
 
   try {
     // Install #1 saves keys + PIN
@@ -544,6 +570,8 @@ test('encrypted vault persists keys & PIN across fresh storage, and revealManage
     await w1.request('quota.setKey', { key: 'sk-or-v1-regular-secret', pin: '1234' })
     await w1.request('quota.setManagementKey', { key: 'sk-or-v1-mgmt-secret' })
     assert.equal(existsSync(vaultPath), true)
+    assert.equal(existsSync(keyFilePath), true)
+    assert.equal(readFileSync(keyFilePath, 'utf-8').trim(), 'sk-or-v1-regular-secret')
     // Vault file must NEVER contain plaintext keys
     const rawVault = readFileSync(vaultPath, 'utf-8')
     assert.equal(rawVault.includes('sk-or-v1-regular-secret'), false)
@@ -577,6 +605,8 @@ test('encrypted vault persists keys & PIN across fresh storage, and revealManage
   } finally {
     if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
     else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
     if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
     else process.env.OPENROUTER_API_KEY = origKey
     if (origMgmt === undefined) delete process.env.OPENROUTER_MANAGEMENT_KEY
@@ -629,7 +659,9 @@ test('formatStatusBar formats free/paid/unconfigured states and refresh command 
   // Test refresh command execution
   const origFetch = globalThis.fetch
   const origKey = process.env.OPENROUTER_API_KEY
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
   process.env.OPENROUTER_API_KEY = 'sk-or-v1-cmd-test'
+  process.env.QUOTA_PANEL_KEY_FILE = 'none'
   globalThis.fetch = (async () => new Response(JSON.stringify({
     data: { free_model_daily_requests: { used: 100, limit: 1000, remaining: 900 }, is_free_tier: true }
   }), { status: 200 })) as typeof fetch
@@ -643,6 +675,8 @@ test('formatStatusBar formats free/paid/unconfigured states and refresh command 
     globalThis.fetch = origFetch
     if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
     else process.env.OPENROUTER_API_KEY = origKey
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
     await worker.deactivate()
   }
 })

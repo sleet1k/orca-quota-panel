@@ -238,9 +238,24 @@ function updateVault(patch: { orKeyEnc?: string | null; orMgmtKeyEnc?: string | 
   writeVault(cur)
 }
 
+function getKeyFilePath(): string | null {
+  const override = process.env.QUOTA_PANEL_KEY_FILE
+  if (override !== undefined) {
+    const trimmed = override.trim()
+    if (!trimmed || trimmed.toLowerCase() === 'none') return null
+    return trimmed
+  }
+  if (process.env.NODE_TEST_CONTEXT || process.env.QUOTA_PANEL_VAULT_PATH) {
+    return null
+  }
+  return KEY_FILE
+}
+
 // Write the plaintext key to key.txt so the bash skill (check.sh) can read it.
 function writeKeyTxt(key: string): void {
-  try { mkdirSync(SKILL_DIR, { recursive: true }); writeFileSync(KEY_FILE, key, 'utf-8') } catch { /* ignore */ }
+  const kf = getKeyFilePath()
+  if (!kf) return
+  try { mkdirSync(dirname(kf), { recursive: true }); writeFileSync(kf, key, 'utf-8') } catch { /* ignore */ }
 }
 
 async function loadKey(orca: OrcaWorkerApi): Promise<{ key: string | null; fromTxt: boolean }> {
@@ -278,11 +293,14 @@ async function loadKey(orca: OrcaWorkerApi): Promise<{ key: string | null; fromT
   } catch {
     /* ignore */
   }
-  try {
-    const k = readFileSync(KEY_FILE, 'utf-8').trim()
-    if (k) return { key: k, fromTxt: true }
-  } catch {
-    /* ignore */
+  const kf = getKeyFilePath()
+  if (kf) {
+    try {
+      const k = readFileSync(kf, 'utf-8').trim()
+      if (k) return { key: k, fromTxt: true }
+    } catch {
+      /* ignore */
+    }
   }
   return { key: null, fromTxt: false }
 }
@@ -1057,7 +1075,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (typeof enc === 'string' && enc) return
     let legacy: string | null = null
     try { const s = await orca.storage.get('orKey'); if (typeof s === 'string' && s.trim()) legacy = s.trim() } catch { /* ignore */ }
-    if (!legacy) { try { const k = readFileSync(KEY_FILE, 'utf-8').trim(); if (k) legacy = k } catch { /* ignore */ } }
+    const kf = getKeyFilePath()
+    if (!legacy && kf) { try { const k = readFileSync(kf, 'utf-8').trim(); if (k) legacy = k } catch { /* ignore */ } }
     if (legacy) {
       try { await orca.storage.set('orKeyEnc', encryptKey(legacy)); await orca.storage.delete('orKey') } catch { /* ignore */ }
     }
@@ -1115,7 +1134,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         } else {
           updateVault({ orKeyEnc: null })
         }
-        try { rmSync(KEY_FILE, { force: true }) } catch { /* ignore */ }
+        const kf = getKeyFilePath()
+        if (kf) { try { rmSync(kf, { force: true }) } catch { /* ignore */ } }
         rec('warn', 'OpenRouter key cleared')
       }
       return { ok: true, hasKey: !!k }
