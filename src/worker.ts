@@ -15,7 +15,10 @@ import type {
   LiveSpendStats,
   PluginRequests,
   SkillStatus,
-  SkillTargetStatus
+  SkillTargetStatus,
+  StatusBarClickAction,
+  StatusBarConfig,
+  StatusBarDisplayMode
 } from './protocol'
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -46,6 +49,33 @@ function orcaBin(): string {
   ]
   for (const c of candidates) if (existsSync(c)) return c
   return process.platform === 'win32' ? 'orca.exe' : 'orca'
+}
+
+export function installedPluginKey(metaUrl = import.meta.url): string {
+  const dirs = metaUrl.split('/').slice(0, -1)
+  const seg = dirs.find((s) => /^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$/.test(s))
+  return seg || 'local.quota-panel'
+}
+
+function openQuotaPanel(orca: OrcaWorkerApi): void {
+  if (process.env.NODE_TEST_CONTEXT) return
+  try {
+    const bin = process.env.ORCA_CLI_COMMAND || orcaBin()
+    const useShell = process.platform === 'win32' && !existsSync(bin)
+    const child = spawn(bin, ['plugin', 'open', installedPluginKey(), '--panel', 'quota-panel'], {
+      shell: useShell,
+      windowsHide: true,
+      stdio: 'ignore',
+      detached: true,
+      env: process.env
+    })
+    child.on('error', (e) => {
+      try { orca.log('openQuotaPanel spawn error: ' + String(e)) } catch { /* ignore */ }
+    })
+    child.unref()
+  } catch (e) {
+    try { orca.log('openQuotaPanel failed: ' + String(e)) } catch { /* ignore */ }
+  }
 }
 
 // Create/update/remove the real Orca bot-automation from cronMinutes. Best-effort.
@@ -132,6 +162,44 @@ function sanitizeConfig(m: ConfigMode, raw: unknown): ModeConfig {
   const workers = typeof o.workers === 'number' && isFinite(o.workers) ? Math.min(4, Math.max(1, Math.round(o.workers))) : d.workers
   const subagents = typeof o.subagents === 'boolean' ? o.subagents : d.subagents
   return { effort, workers, subagents }
+}
+
+export const DEFAULT_STATUS_BAR_CONFIG: StatusBarConfig = {
+  visible: true,
+  mode: 'auto',
+  showPace: true,
+  showPrefix: true,
+  clickAction: 'open'
+}
+
+const VALID_SB_MODES: ReadonlySet<StatusBarDisplayMode> = new Set([
+  'auto', 'rpd', 'percent', 'bars', 'spend', 'balance', 'combined'
+])
+
+export function sanitizeStatusBarConfig(raw: unknown): StatusBarConfig {
+  const d = DEFAULT_STATUS_BAR_CONFIG
+  if (!raw || typeof raw !== 'object') return { ...d }
+  const o = raw as Partial<StatusBarConfig>
+  const visible = typeof o.visible === 'boolean' ? o.visible : d.visible
+  const mode: StatusBarDisplayMode = typeof o.mode === 'string' && VALID_SB_MODES.has(o.mode as StatusBarDisplayMode)
+    ? (o.mode as StatusBarDisplayMode)
+    : d.mode
+  const showPace = typeof o.showPace === 'boolean' ? o.showPace : d.showPace
+  const showPrefix = typeof o.showPrefix === 'boolean' ? o.showPrefix : d.showPrefix
+  const clickAction: StatusBarClickAction = o.clickAction === 'open' || o.clickAction === 'refresh'
+    ? o.clickAction
+    : d.clickAction
+  return { visible, mode, showPace, showPrefix, clickAction }
+}
+
+async function loadStatusBarConfig(orca: OrcaWorkerApi): Promise<StatusBarConfig> {
+  try {
+    const v = await orca.storage.get('statusBarConfig')
+    if (v && typeof v === 'object') return sanitizeStatusBarConfig(v)
+  } catch {
+    /* ignore */
+  }
+  return { ...DEFAULT_STATUS_BAR_CONFIG }
 }
 
 async function loadModeConfigs(orca: OrcaWorkerApi): Promise<ModeConfigs> {
@@ -1070,6 +1138,22 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.storage.get('automationId').then((v) => {
     if (typeof v === 'string' && v) automationIdCache = v
   }).catch(() => { /* ignore */ })
+  orca.storage.get('analyticsCacheByRange').then((storedMap) => {
+    if (!storedMap || typeof storedMap !== 'object') return
+    let bestTs = -1
+    let bestBal: number | null = null
+    for (const v of Object.values(storedMap as Record<string, { data?: AnalyticsData; fetchedAt?: number }>)) {
+      if (v && typeof v === 'object' && v.data && typeof v.data.balance === 'number' && isFinite(v.data.balance)) {
+        const ts = typeof v.fetchedAt === 'number' ? v.fetchedAt : 0
+        if (ts >= bestTs) {
+          bestTs = ts
+          bestBal = v.data.balance
+        }
+      }
+    }
+    if (bestBal !== null) latestCachedBalance = bestBal
+  }).catch(() => { /* ignore */ })
+  let lastSnapshot: QuotaSnapshot | null = null
   const rec = (level: string, line: string): void => {
     LOG.push({ ts: Date.now(), level, line })
     if (LOG.length > 50) LOG.splice(0, LOG.length - 50)
@@ -1119,6 +1203,19 @@ export default function activate(orca: OrcaWorkerApi): void {
     all[mode] = clean
     await orca.storage.set('modeConfigs', all)
     return { ok: true, mode, config: clean }
+  })
+
+  orca.panels.handle('quota.setStatusBarConfig', async ({ config }) => {
+    const cur = await loadStatusBarConfig(orca)
+    const merged = { ...cur, ...(config && typeof config === 'object' ? config : {}) }
+    const clean = sanitizeStatusBarConfig(merged)
+    await orca.storage.set('statusBarConfig', clean)
+    if (lastSnapshot) {
+      lastSnapshot = { ...lastSnapshot, statusBarConfig: clean }
+      updateStatusBar(orca, lastSnapshot, clean)
+      try { orca.panels.post('quota.updated', lastSnapshot) } catch { /* ignore */ }
+    }
+    return { ok: true, config: clean }
   })
 
   orca.panels.handle('quota.setKey', async ({ key, pin }) => {
@@ -1820,10 +1917,10 @@ async function recordAndComputeLiveRate(
   }
 }
 
-function updateStatusBar(orca: OrcaWorkerApi, snapshot: QuotaSnapshot): void {
+function updateStatusBar(orca: OrcaWorkerApi, snapshot: QuotaSnapshot, config: StatusBarConfig = snapshot.statusBarConfig || DEFAULT_STATUS_BAR_CONFIG): void {
   try {
     if (!orca.host || typeof orca.host.has !== 'function' || !orca.host.has('statusBar.update')) return
-    const payload = formatStatusBar(snapshot, latestCachedBalance, snapshot.updatedAt || Date.now())
+    const payload = formatStatusBar(snapshot, latestCachedBalance, snapshot.updatedAt || Date.now(), config)
     orca.host.call('statusBar.update', payload).catch(() => { /* ignore */ })
   } catch { /* ignore */ }
 }
@@ -1833,17 +1930,19 @@ async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
   const manualMode = loadMode()
   const thresholds = await loadThresholds(orca)
   const modeConfigs = await loadModeConfigs(orca)
+  const statusBarConfig = await loadStatusBarConfig(orca)
   const lang = await loadLang(orca)
   const { key, fromTxt } = await loadKey(orca)
   const hasMgmtKey = !!(await loadMgmtKey(orca))
   const resetAt = nextResetUtc(now)
   const defaultCap = loadSkillRpmCap()
   const emptyUsage: KeyUsageStats = { daily: null, weekly: null, monthly: null, total: null, limit: null, limitRemaining: null }
-  const base = { resetAt, updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, lang, version: PLUGIN_VERSION }
+  const base = { resetAt, updatedAt: now, manualMode, turboAbove: thresholds.turboAbove, ecoBelow: thresholds.ecoBelow, hasKey: !!key, keyFromTxt: fromTxt, hasMgmtKey, modeConfigs, statusBarConfig, cachedBalance: latestCachedBalance, lang, version: PLUGIN_VERSION }
   if (!key) {
     rec('warn', 'no OpenRouter key set')
     const snap: QuotaSnapshot = { ok: false, error: 'Ключ OpenRouter не задан (вставьте в плагине или key.txt)', used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
-    updateStatusBar(orca, snap)
+    lastSnapshot = snap
+    updateStatusBar(orca, snap, statusBarConfig)
     return snap
   }
   try {
@@ -1855,7 +1954,8 @@ async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
         lastQuotaHttpErr = errTag
       }
       const snap: QuotaSnapshot = { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
-      updateStatusBar(orca, snap)
+      lastSnapshot = snap
+      updateStatusBar(orca, snap, statusBarConfig)
       return snap
     }
     if (lastQuotaHttpErr !== null) {
@@ -1891,12 +1991,14 @@ async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
       ...base,
       effectiveMode: effective(remaining, manualMode, thresholds)
     }
-    updateStatusBar(orca, snap)
+    lastSnapshot = snap
+    updateStatusBar(orca, snap, statusBarConfig)
     return snap
   } catch (e) {
     rec('error', 'quota.get failed: ' + String(e))
     const snap: QuotaSnapshot = { ok: false, error: String(e), used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
-    updateStatusBar(orca, snap)
+    lastSnapshot = snap
+    updateStatusBar(orca, snap, statusBarConfig)
     return snap
   }
 }
@@ -1904,10 +2006,19 @@ async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
   orca.panels.handle('quota.get', async () => fetchQuotaSnapshot(orca))
 
   if (orca.commands && typeof orca.commands.register === 'function') {
+    orca.commands.register('open', async () => {
+      const cfg = await loadStatusBarConfig(orca)
+      if (cfg.clickAction !== 'refresh') {
+        openQuotaPanel(orca)
+      }
+      const data = await fetchQuotaSnapshot(orca)
+      try { orca.panels.post('quota.updated', data) } catch { /* ignore */ }
+      return formatCommandSummary(data)
+    })
     orca.commands.register('refresh', async () => {
       const data = await fetchQuotaSnapshot(orca)
       try { orca.panels.post('quota.updated', data) } catch { /* ignore */ }
-      return data
+      return formatCommandSummary(data)
     })
   }
 
@@ -1949,30 +2060,81 @@ function fmtResetHm(resetAt: number | null, now: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-export function formatStatusBar(snapshot: QuotaSnapshot, cachedBalance: number | null = latestCachedBalance, now = Date.now()): {
+function fmtUsdCompact(v: number | null | undefined): string {
+  if (typeof v !== 'number' || !isFinite(v) || v <= 0) return '$0.00'
+  if (v < 0.01) return `$${v.toFixed(4)}`
+  return `$${v.toFixed(2)}`
+}
+
+export function formatCommandSummary(data: QuotaSnapshot): string {
+  const lg = data.lang || 'en'
+  if (!data.hasKey) {
+    return lg === 'ru'
+      ? 'OpenRouter: API-ключ не задан'
+      : lg === 'zh'
+        ? 'OpenRouter: 未设置 API 密钥'
+        : 'OpenRouter: API key not set'
+  }
+  if (!data.ok) {
+    const err = data.error || 'Error'
+    return lg === 'ru'
+      ? `OpenRouter: ошибка (${err})`
+      : lg === 'zh'
+        ? `OpenRouter: 错误 (${err})`
+        : `OpenRouter: error (${err})`
+  }
+  const modeLabel = data.effectiveMode === 'turbo' ? 'Turbo' : data.effectiveMode === 'balance' ? 'Balance' : 'Eco'
+  if (data.limit > 0) {
+    const pct = Math.round((data.remaining / data.limit) * 100)
+    return `OpenRouter: ${data.remaining}/${data.limit} RPD (${pct}%) · ${modeLabel}`
+  }
+  if (data.keyUsage.daily !== null) {
+    return `OpenRouter: ${fmtUsdCompact(data.keyUsage.daily)} · ${modeLabel}`
+  }
+  return `OpenRouter: ${modeLabel}`
+}
+
+export function formatStatusBar(
+  snapshot: QuotaSnapshot,
+  cachedBalance: number | null = latestCachedBalance,
+  now = Date.now(),
+  config: StatusBarConfig = snapshot.statusBarConfig || DEFAULT_STATUS_BAR_CONFIG
+): {
   id: string
+  visible: boolean
   text: string
   icon: 'gauge'
   tone: 'neutral' | 'accent' | 'success' | 'warning' | 'danger'
   tooltip: string
 } {
+  if (!config.visible) {
+    return { id: 'quota', visible: false, text: '', icon: 'gauge', tone: 'neutral', tooltip: '' }
+  }
   const lg = snapshot.lang || 'en'
+  const prefix = config.showPrefix ? 'OR ' : ''
+  const isOpenAction = config.clickAction !== 'refresh'
+  const clickHint = lg === 'ru'
+    ? (isOpenAction ? 'нажмите, чтобы открыть панель и обновить' : 'нажмите для обновления')
+    : lg === 'zh'
+      ? (isOpenAction ? '点击打开面板并刷新' : '点击刷新')
+      : (isOpenAction ? 'click to open panel & refresh' : 'click to refresh')
+
   if (!snapshot.hasKey) {
     const tooltip = lg === 'ru'
-      ? 'OpenRouter: API-ключ не задан — нажмите для обновления'
+      ? `OpenRouter: API-ключ не задан — ${clickHint}`
       : lg === 'zh'
-        ? 'OpenRouter: 未设置 API 密钥 — 点击刷新'
-        : 'OpenRouter: API key not set — click to refresh'
-    return { id: 'quota', text: 'OR —', icon: 'gauge', tone: 'neutral', tooltip }
+        ? `OpenRouter: 未设置 API 密钥 — ${clickHint}`
+        : `OpenRouter: API key not set — ${clickHint}`
+    return { id: 'quota', visible: true, text: `${prefix}—`, icon: 'gauge', tone: 'neutral', tooltip }
   }
   if (!snapshot.ok) {
     const err = snapshot.error || 'Error'
     const tooltip = lg === 'ru'
-      ? `OpenRouter: ${err} — нажмите для повтора`
+      ? `OpenRouter: ${err} — ${clickHint}`
       : lg === 'zh'
-        ? `OpenRouter: ${err} — 点击重试`
-        : `OpenRouter: ${err} — click to retry`
-    return { id: 'quota', text: 'OR !', icon: 'gauge', tone: 'danger', tooltip }
+        ? `OpenRouter: ${err} — ${clickHint}`
+        : `OpenRouter: ${err} — ${clickHint}`
+    return { id: 'quota', visible: true, text: `${prefix}!`, icon: 'gauge', tone: 'danger', tooltip }
   }
 
   const tone: 'success' | 'warning' | 'danger' =
@@ -1980,34 +2142,75 @@ export function formatStatusBar(snapshot: QuotaSnapshot, cachedBalance: number |
       : snapshot.effectiveMode === 'balance' ? 'warning'
         : 'danger'
 
+  const remStr = fmtCompactRpd(snapshot.remaining)
+  const limStr = fmtCompactRpd(snapshot.limit)
+  const pct = snapshot.limit > 0 ? Math.max(0, Math.min(100, Math.round((snapshot.remaining / snapshot.limit) * 100))) : 0
+  const rpm = snapshot.liveRate.rpm
+  const paceStr = config.showPace && rpm !== null && rpm > 0 ? ` · ${rpm.toFixed(1)}/m` : ''
+  const usdPerHour = snapshot.liveSpend?.usdPerHour ?? null
+  const spendPaceStr = config.showPace && usdPerHour !== null && usdPerHour > 0 ? ` · $${usdPerHour.toFixed(2)}/h` : ''
+  const dailyStr = fmtUsdCompact(snapshot.keyUsage.daily)
+  const balNum = typeof cachedBalance === 'number'
+    ? cachedBalance
+    : (typeof snapshot.keyUsage.limitRemaining === 'number' ? snapshot.keyUsage.limitRemaining : null)
+  const balStr = balNum !== null ? `$${balNum.toFixed(2)}` : '$—'
   const isPaidHeavy = (snapshot.keyUsage.monthly ?? 0) >= 1.0 && snapshot.keyUsage.daily !== null
-  let text: string
-  if (isPaidHeavy) {
-    const dailyStr = `$${(snapshot.keyUsage.daily ?? 0).toFixed(2)}`
-    text = typeof cachedBalance === 'number'
-      ? `OR ${dailyStr} · $${cachedBalance.toFixed(2)}`
-      : `OR ${dailyStr}`
-  } else {
-    const remStr = fmtCompactRpd(snapshot.remaining)
-    const limStr = fmtCompactRpd(snapshot.limit)
-    const rpm = snapshot.liveRate.rpm
-    text = rpm !== null && rpm > 0
-      ? `OR ${remStr}/${limStr} · ${rpm.toFixed(1)}/m`
-      : `OR ${remStr}/${limStr}`
+
+  let body: string
+  switch (config.mode) {
+    case 'rpd':
+      body = `${remStr}/${limStr}${paceStr}`
+      break
+    case 'percent':
+      body = paceStr
+        ? `${pct}%${paceStr}`
+        : (snapshot.limit === 0 && spendPaceStr ? `${pct}%${spendPaceStr}` : `${pct}%`)
+      break
+    case 'bars': {
+      const filled = Math.max(0, Math.min(6, Math.round((pct / 100) * 6)))
+      body = `${'█'.repeat(filled)}${'░'.repeat(6 - filled)} ${pct}%`
+      break
+    }
+    case 'spend':
+      body = `${dailyStr}${spendPaceStr}`
+      break
+    case 'balance':
+      body = config.showPace && snapshot.keyUsage.daily !== null
+        ? `${balStr} · ${dailyStr}/d`
+        : balStr
+      break
+    case 'combined':
+      body = typeof cachedBalance === 'number'
+        ? `${remStr}/${limStr} · $${cachedBalance.toFixed(2)}`
+        : `${remStr}/${limStr} · ${dailyStr}`
+      break
+    case 'auto':
+    default:
+      if (isPaidHeavy) {
+        body = typeof cachedBalance === 'number'
+          ? `${dailyStr} · $${cachedBalance.toFixed(2)}`
+          : dailyStr
+      } else {
+        body = `${remStr}/${limStr}${paceStr}`
+      }
+      break
   }
 
-  const pct = snapshot.limit > 0 ? Math.round((snapshot.remaining / snapshot.limit) * 100) : 0
+  const text = `${prefix}${body}`
   const resetStr = fmtResetHm(snapshot.resetAt, now)
-  const todaySpend = snapshot.keyUsage.daily !== null ? `$${snapshot.keyUsage.daily.toFixed(2)}` : '—'
-  const rpmPart = snapshot.liveRate.rpm !== null && snapshot.liveRate.rpm > 0
-    ? (lg === 'ru' ? ` · ${snapshot.liveRate.rpm.toFixed(1)} запр/мин` : lg === 'zh' ? ` · ${snapshot.liveRate.rpm.toFixed(1)} 次/分` : ` · ${snapshot.liveRate.rpm.toFixed(1)} req/min`)
+  const todaySpend = snapshot.keyUsage.daily !== null ? fmtUsdCompact(snapshot.keyUsage.daily) : '—'
+  const rpmPart = rpm !== null && rpm > 0
+    ? (lg === 'ru' ? ` · ${rpm.toFixed(1)} запр/мин` : lg === 'zh' ? ` · ${rpm.toFixed(1)} 次/分` : ` · ${rpm.toFixed(1)} req/min`)
+    : ''
+  const balPart = typeof cachedBalance === 'number'
+    ? (lg === 'ru' ? ` · Баланс $${cachedBalance.toFixed(2)}` : lg === 'zh' ? ` · 余额 $${cachedBalance.toFixed(2)}` : ` · Balance $${cachedBalance.toFixed(2)}`)
     : ''
 
   const tooltip = lg === 'ru'
-    ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · Сброс через ${resetStr} · Сегодня ${todaySpend} · Нажмите для обновления`
+    ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · Сброс через ${resetStr} · Сегодня ${todaySpend}${balPart} · ${clickHint}`
     : lg === 'zh'
-      ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · ${resetStr} 后重置 · 今日 ${todaySpend} · 点击刷新`
-      : `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD left (${pct}%)${rpmPart} · Reset in ${resetStr} · Today ${todaySpend} · Click to refresh`
+      ? `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD (${pct}%)${rpmPart} · ${resetStr} 后重置 · 今日 ${todaySpend}${balPart} · ${clickHint}`
+      : `OpenRouter: ${snapshot.remaining}/${snapshot.limit} RPD left (${pct}%)${rpmPart} · Reset in ${resetStr} · Today ${todaySpend}${balPart} · ${clickHint}`
 
-  return { id: 'quota', text, icon: 'gauge', tone, tooltip }
+  return { id: 'quota', visible: true, text, icon: 'gauge', tone, tooltip }
 }

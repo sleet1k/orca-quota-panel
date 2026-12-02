@@ -4,7 +4,15 @@ import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as main from './worker'
-import { aggregateAnalytics, formatStatusBar, mgmtGetOnly, mgmtReadOnlyRequest } from './worker'
+import {
+  aggregateAnalytics,
+  DEFAULT_STATUS_BAR_CONFIG,
+  formatStatusBar,
+  installedPluginKey,
+  mgmtGetOnly,
+  mgmtReadOnlyRequest,
+  sanitizeStatusBarConfig
+} from './worker'
 
 test('stores thresholds and per-mode config, and reports them back', async () => {
   const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
@@ -734,5 +742,188 @@ test('quota.get deduplicates repeated HTTP 401 errors and logs recovery once on 
     else process.env.OPENROUTER_API_KEY = origKey
     await worker.deactivate()
     rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('formatStatusBar supports all 7 modes, showPrefix, showPace, visible:false, and EN/RU/ZH tooltips', () => {
+  const baseSnap: any = {
+    ok: true,
+    used: 100,
+    limit: 1000,
+    remaining: 900,
+    creditsRemaining: null,
+    isFreeTier: true,
+    resetAt: Date.UTC(2026, 11, 3, 0, 0, 0),
+    updatedAt: Date.UTC(2026, 11, 2, 10, 0, 0),
+    manualMode: 'auto',
+    effectiveMode: 'turbo',
+    turboAbove: 400,
+    ecoBelow: 150,
+    hasKey: true,
+    keyFromTxt: false,
+    hasMgmtKey: false,
+    keyUsage: { daily: 1.25, weekly: 3.5, monthly: 0.5, total: 10, limit: 50, limitRemaining: 40 },
+    liveRate: { rpm: 3.5, rps: 0.058, rpmPeak: 5, rpmCap: 20, rph: 210, safeRph: 60, etaEmptySec: null, samplesCount: 2 },
+    liveSpend: { usdPerHour: 0.25, weekAvgPerDay: 0.5, keyLimitPctRemaining: 80, keyLimitRunwayDays: 80 },
+    modeConfigs: { turbo: { effort: 'high', workers: 4, subagents: true }, balance: { effort: 'medium', workers: 2, subagents: true }, eco: { effort: 'low', workers: 1, subagents: false } },
+    statusBarConfig: DEFAULT_STATUS_BAR_CONFIG,
+    lang: 'en'
+  }
+  const now = Date.UTC(2026, 11, 2, 10, 0, 0)
+
+  // hidden
+  const hidden = formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, visible: false })
+  assert.equal(hidden.visible, false)
+  assert.equal(hidden.text, '')
+
+  // auto (free-heavy)
+  assert.equal(formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'auto' }).text, 'OR 900/1k · 3.5/m')
+  // rpd without prefix/pace
+  assert.equal(formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'rpd', showPrefix: false, showPace: false }).text, '900/1k')
+  // percent
+  assert.equal(formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'percent' }).text, 'OR 90% · 3.5/m')
+  assert.equal(formatStatusBar({ ...baseSnap, limit: 0, liveRate: { ...baseSnap.liveRate, rpm: 0 } }, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'percent' }).text, 'OR 0% · $0.25/h')
+  // bars
+  assert.equal(formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'bars' }).text, 'OR █████░ 90%')
+  // spend
+  assert.equal(formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'spend' }).text, 'OR $1.25 · $0.25/h')
+  assert.equal(formatStatusBar({ ...baseSnap, keyUsage: { ...baseSnap.keyUsage, daily: 0.0042 } }, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'spend', showPace: false }).text, 'OR $0.0042')
+  // balance
+  assert.equal(formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'balance' }).text, 'OR $12.50 · $1.25/d')
+  assert.equal(formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'balance', showPace: false }).text, 'OR $12.50')
+  assert.equal(formatStatusBar(baseSnap, null, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'balance', showPace: false }).text, 'OR $40.00')
+  // combined
+  assert.equal(formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'combined' }).text, 'OR 900/1k · $12.50')
+  assert.equal(formatStatusBar(baseSnap, null, now, { ...DEFAULT_STATUS_BAR_CONFIG, mode: 'combined' }).text, 'OR 900/1k · $1.25')
+
+  // unconfigured / error respect showPrefix
+  assert.equal(formatStatusBar({ ...baseSnap, hasKey: false, ok: false }, null, now, { ...DEFAULT_STATUS_BAR_CONFIG, showPrefix: false }).text, '—')
+  assert.equal(formatStatusBar({ ...baseSnap, ok: false, error: 'HTTP 500' }, null, now, { ...DEFAULT_STATUS_BAR_CONFIG, showPrefix: false }).text, '!')
+
+  // Localized tooltips & clickAction
+  const tipEnOpen = formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, clickAction: 'open' }).tooltip
+  const tipEnRefresh = formatStatusBar(baseSnap, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, clickAction: 'refresh' }).tooltip
+  assert.equal(tipEnOpen.includes('click to open panel & refresh'), true)
+  assert.equal(tipEnRefresh.includes('click to refresh'), true)
+  assert.equal(tipEnOpen.includes('Balance $12.50'), true)
+
+  const tipRuOpen = formatStatusBar({ ...baseSnap, lang: 'ru' }, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, clickAction: 'open' }).tooltip
+  const tipRuRefresh = formatStatusBar({ ...baseSnap, lang: 'ru' }, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, clickAction: 'refresh' }).tooltip
+  assert.equal(tipRuOpen.includes('нажмите, чтобы открыть панель и обновить'), true)
+  assert.equal(tipRuRefresh.includes('нажмите для обновления'), true)
+
+  const tipZhOpen = formatStatusBar({ ...baseSnap, lang: 'zh' }, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, clickAction: 'open' }).tooltip
+  const tipZhRefresh = formatStatusBar({ ...baseSnap, lang: 'zh' }, 12.5, now, { ...DEFAULT_STATUS_BAR_CONFIG, clickAction: 'refresh' }).tooltip
+  assert.equal(tipZhOpen.includes('点击打开面板并刷新'), true)
+  assert.equal(tipZhRefresh.includes('点击刷新'), true)
+})
+
+test('quota.setStatusBarConfig persists, sanitizes, updates status bar immediately, and broadcasts quota.updated', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  const origKey = process.env.OPENROUTER_API_KEY
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-sb-cfg-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-sb-test'
+
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    data: { free_model_daily_requests: { used: 100, limit: 1000, remaining: 900 }, is_free_tier: true }
+  }), { status: 200 })) as typeof fetch
+
+  const host = mockHost({
+    storage: {
+      analyticsCacheByRange: {
+        '7d': { fetchedAt: 100, data: { balance: 11.11 } },
+        '30d': { fetchedAt: 200, data: { balance: 24.5 } }
+      }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    // Allow async hydration microtask from activate() to settle
+    await new Promise((r) => setTimeout(r, 10))
+
+    const snap = await worker.request('quota.get', {})
+    assert.equal(snap.cachedBalance, 24.5)
+    assert.deepEqual(snap.statusBarConfig, DEFAULT_STATUS_BAR_CONFIG)
+
+    const sanitized = sanitizeStatusBarConfig({ mode: 'invalid-mode', clickAction: 'bogus', visible: 'nope', showPrefix: false })
+    assert.deepEqual(sanitized, { visible: true, mode: 'auto', showPace: true, showPrefix: false, clickAction: 'open' })
+
+    const beforePosts = worker.posts.length
+    const res = await worker.request('quota.setStatusBarConfig', {
+      config: { mode: 'combined', showPrefix: false, clickAction: 'refresh' }
+    })
+    assert.equal(res.ok, true)
+    assert.deepEqual(res.config, {
+      visible: true,
+      mode: 'combined',
+      showPace: true,
+      showPrefix: false,
+      clickAction: 'refresh'
+    })
+    assert.deepEqual((host.data().storage as Record<string, unknown>).statusBarConfig, res.config)
+    const statusCalls = host.callsOf('statusBar.update') as any[]
+    assert.equal(statusCalls.length >= 2, true)
+    assert.equal(statusCalls[statusCalls.length - 1].text, '900/1k · $24.50')
+    assert.equal(worker.posts.length > beforePosts, true)
+    assert.equal(worker.posts[worker.posts.length - 1].event, 'quota.updated')
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+    try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+})
+
+test('installedPluginKey parses plugin key from URL and falls back to local.quota-panel', () => {
+  assert.equal(
+    installedPluginKey('file:///C:/Users/demo/.orca/plugins/sleet1k.quota-panel/src/worker.ts'),
+    'sleet1k.quota-panel'
+  )
+  assert.equal(
+    installedPluginKey('file:///C:/Users/demo/orca/workspaces/quota-panel/src/worker.ts'),
+    'local.quota-panel'
+  )
+})
+
+test('open and refresh commands return clean 1-line localized summaries', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  const origKey = process.env.OPENROUTER_API_KEY
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-cmd-summary-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-cmd-summary'
+
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    data: { free_model_daily_requests: { used: 100, limit: 1000, remaining: 900 }, is_free_tier: true }
+  }), { status: 200 })) as typeof fetch
+
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+  try {
+    const openOut = await worker.command('open')
+    const refreshOut = await worker.command('refresh')
+    assert.equal(openOut, 'OpenRouter: 900/1000 RPD (90%) · Turbo')
+    assert.equal(refreshOut, 'OpenRouter: 900/1000 RPD (90%) · Turbo')
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+    try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
   }
 })

@@ -427,6 +427,99 @@
     border: 1px solid var(--orca-border); background: rgba(255,255,255,.02); color: var(--orca-muted-foreground);
   }
   .target-chip.ok { border-color: color-mix(in srgb, var(--ok) 40%, transparent); color: var(--ok); }
+
+  /* Settings modal 2-tab switcher + Status bar widget tab */
+  .modal-tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    padding: 3px; border-radius: 7px; margin-bottom: 12px;
+    background: var(--orca-background, #16161a); border: 1px solid var(--orca-border);
+  }
+  .modal-tab {
+    padding: 5px 8px; border-radius: 5px; border: 0; background: transparent;
+    color: var(--orca-muted-foreground); font-size: 11.5px; font-weight: 500; cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  .modal-tab.active {
+    background: var(--orca-secondary, #23232a); color: var(--orca-foreground); font-weight: 600;
+  }
+  .sb-preview {
+    padding: 10px; border-radius: 8px; margin-bottom: 12px;
+    background: #101114; border: 1px solid rgba(255,255,255,.08);
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  }
+  .sb-preview-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #8a8a93; }
+  .sb-preview-bar {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 6px;
+    background: #1a1b20; border: 1px solid rgba(255,255,255,.08);
+    font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: #e4e4e7;
+  }
+  .sb-preview-bar.hidden-state { opacity: 0.45; font-style: italic; }
+  .sb-preview-cap { font-size: 10.5px; color: #8a8a93; }
+  .sb-group { margin-bottom: 10px; }
+  .sb-group-lbl { font-size: 11px; font-weight: 600; color: var(--orca-muted-foreground); margin-bottom: 6px; }
+  .sb-check {
+    display: flex; align-items: center; gap: 8px; font-size: 12px;
+    color: var(--orca-foreground); cursor: pointer; margin-bottom: 7px; user-select: none;
+  }
+  .sb-check input { accent-color: var(--turbo); cursor: pointer; }
+  .sb-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+  .sb-pill {
+    padding: 4px 9px; border-radius: 6px; font-size: 11px; font-weight: 500; cursor: pointer;
+    border: 1px solid var(--orca-border); background: var(--orca-background, #16161a);
+    color: var(--orca-muted-foreground); transition: all .12s;
+  }
+  .sb-pill:hover { color: var(--orca-foreground); border-color: rgba(255,255,255,.22); }
+  .sb-pill.active {
+    background: color-mix(in srgb, var(--turbo) 16%, transparent);
+    border-color: var(--turbo); color: var(--orca-foreground); font-weight: 600;
+  }
+  .sb-seg {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    padding: 3px; border-radius: 7px;
+    background: var(--orca-background, #16161a); border: 1px solid var(--orca-border);
+  }
+  .sb-seg-btn {
+    padding: 5px 8px; border-radius: 5px; border: 0; background: transparent;
+    color: var(--orca-muted-foreground); font-size: 11px; cursor: pointer;
+  }
+  .sb-seg-btn.active {
+    background: var(--orca-secondary, #23232a); color: var(--orca-foreground); font-weight: 600;
+  }
+
+  /* Inline Get key button + Quick Links footer */
+  .get-key-link {
+    border: 1px solid var(--orca-border); background: transparent;
+    color: var(--orca-muted-foreground); font-size: 10.5px; padding: 1px 6px; border-radius: 5px;
+    cursor: pointer; transition: color .12s, border-color .12s, background .12s;
+  }
+  .get-key-link:hover {
+    color: var(--orca-foreground); border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.04);
+  }
+  .quick-links {
+    margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--orca-border);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .ql-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ql-pill {
+    flex: 1 1 auto; text-align: center; white-space: nowrap;
+    padding: 4px 8px; border-radius: 999px; font-size: 11px; cursor: pointer;
+    border: 1px solid var(--orca-border); background: rgba(255,255,255,.025);
+    color: var(--orca-muted-foreground); transition: all .12s;
+  }
+  .ql-pill:hover {
+    color: var(--orca-foreground); border-color: rgba(255,255,255,.24); background: rgba(255,255,255,.06);
+  }
+  .ql-star {
+    width: 100%; padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 500; cursor: pointer;
+    border: 1px solid color-mix(in srgb, var(--balance) 38%, transparent);
+    background: color-mix(in srgb, var(--balance) 10%, transparent);
+    color: var(--balance); transition: all .12s;
+  }
+  .ql-star:hover {
+    background: color-mix(in srgb, var(--balance) 18%, transparent);
+    border-color: color-mix(in srgb, var(--balance) 65%, transparent);
+  }
 </style>
 </head>
 <body>
@@ -635,7 +728,7 @@
         mgmtKeySave: 'Save',
         mgmtKeyReplace: 'Replace',
         mgmtKeyClear: 'Unlink',
-        mgmtKeyHint: 'Paste a Management API Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). Personal accounts only issue Read/Write keys (read-only scope requires an Organization); this plugin enforces a strict read-only allowlist (GET /credits, /activity, /analytics/meta and POST /analytics/query only), encrypts it with AES-256-GCM, and never exports it to key.txt.',
+        mgmtKeyHint: 'Paste a Management API Key from OpenRouter Settings → Management Keys (openrouter.ai/settings/management-keys). Personal accounts only issue Read/Write keys (read-only scope requires an Organization); this plugin enforces a strict read-only allowlist (GET /credits, /activity, /analytics/meta and POST /analytics/query only), encrypts it with AES-256-GCM, and never exports it to key.txt.',
         mgmtKeyForbidden: 'OpenRouter returned 403. Insufficient permissions — a Management Key from OpenRouter Settings → Management Keys is required.',
         mgmtRateLimit: 'Rate limited (HTTP 429). Retry in {s}s.',
         statsBalance: 'Balance / Spend',
@@ -660,7 +753,25 @@
         statsNoActivity: 'No activity recorded in the selected {r} window.',
         skillBots: 'Bots: {i}/{t}',
         skillOpenCode: 'OpenCode',
-        reinstallAll: 'Sync all targets'
+        reinstallAll: 'Sync all targets',
+        tabThresholds: 'Thresholds',
+        tabWidget: 'Status bar',
+        sbPreviewLabel: 'Live preview',
+        sbVisible: 'Show in status bar',
+        sbFormatLabel: 'Display format',
+        sbModes: { auto: 'Auto', rpd: 'RPD', percent: '%', bars: 'Bar', spend: 'Spend $', balance: 'Balance $', combined: 'RPD + $' },
+        sbShowPrefix: 'Show "OR" prefix',
+        sbShowPace: 'Show live pace',
+        sbClickActionLabel: 'Click action',
+        sbClickOpen: 'Open panel & refresh',
+        sbClickRefresh: 'Refresh only',
+        sbHiddenPreview: 'Hidden in status bar',
+        getKeyLink: 'Get key ↗',
+        qlActivity: 'OpenRouter ↗',
+        qlCredits: 'Credits ↗',
+        qlApiKeys: 'API Keys ↗',
+        qlMgmtKeys: 'Mgmt Keys ↗',
+        qlStar: '★ Star on GitHub ↗'
       },
       ru: {
         loading: 'Загрузка…',
@@ -842,7 +953,7 @@
         mgmtKeySave: 'Сохранить',
         mgmtKeyReplace: 'Заменить',
         mgmtKeyClear: 'Отвязать',
-        mgmtKeyHint: 'Вставьте Management API Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/keys). В личных аккаунтах доступны только Read/Write ключи (read-only есть только в Organization); плагин принудительно разрешает только read-only запросы (GET /credits, /activity, /analytics/meta и POST /analytics/query), шифрует ключ (AES-256-GCM) и никогда не экспортирует его в key.txt.',
+        mgmtKeyHint: 'Вставьте Management API Key из OpenRouter Settings → Management Keys (openrouter.ai/settings/management-keys). В личных аккаунтах доступны только Read/Write ключи (read-only есть только в Organization); плагин принудительно разрешает только read-only запросы (GET /credits, /activity, /analytics/meta и POST /analytics/query), шифрует ключ (AES-256-GCM) и никогда не экспортирует его в key.txt.',
         mgmtKeyForbidden: 'OpenRouter вернул 403. Недостаточно прав — требуется Management Key из OpenRouter Settings → Management Keys.',
         mgmtRateLimit: 'Лимит запросов (HTTP 429). Повтор через {s}с.',
         statsBalance: 'Баланс / Расход',
@@ -867,7 +978,25 @@
         statsNoActivity: 'За период {r} активности нет.',
         skillBots: 'Боты: {i}/{t}',
         skillOpenCode: 'OpenCode',
-        reinstallAll: 'Установить на все'
+        reinstallAll: 'Установить на все',
+        tabThresholds: 'Пороги',
+        tabWidget: 'Виджет',
+        sbPreviewLabel: 'Предпросмотр',
+        sbVisible: 'Показывать в статус-баре',
+        sbFormatLabel: 'Формат отображения',
+        sbModes: { auto: 'Авто', rpd: 'RPD', percent: '%', bars: 'Шкала', spend: 'Расход $', balance: 'Баланс $', combined: 'RPD + $' },
+        sbShowPrefix: 'Показывать префикс «OR»',
+        sbShowPace: 'Показывать темп',
+        sbClickActionLabel: 'Действие по клику',
+        sbClickOpen: 'Открыть панель и обновить',
+        sbClickRefresh: 'Только обновить',
+        sbHiddenPreview: 'Скрыт в статус-баре',
+        getKeyLink: 'Получить ключ ↗',
+        qlActivity: 'OpenRouter ↗',
+        qlCredits: 'Баланс ↗',
+        qlApiKeys: 'API-ключи ↗',
+        qlMgmtKeys: 'Mgmt-ключи ↗',
+        qlStar: '★ Поставить звезду на GitHub ↗'
       },
       zh: {
         loading: '加载中…',
@@ -1049,7 +1178,7 @@
         mgmtKeySave: '保存',
         mgmtKeyReplace: '更换',
         mgmtKeyClear: '解绑',
-        mgmtKeyHint: '请粘贴 OpenRouter Settings → Management Keys (openrouter.ai/settings/keys) 中的 Management API Key。个人账户仅提供读写密钥（仅 Organization 支持只读作用域）；本插件强制执行严格的只读白名单（仅限 GET /credits、/activity、/analytics/meta 与 POST /analytics/query），使用 AES-256-GCM 本地加密，且绝不导出到 key.txt。',
+        mgmtKeyHint: '请粘贴 OpenRouter Settings → Management Keys (openrouter.ai/settings/management-keys) 中的 Management API Key。个人账户仅提供读写密钥（仅 Organization 支持只读作用域）；本插件强制执行严格的只读白名单（仅限 GET /credits、/activity、/analytics/meta 与 POST /analytics/query），使用 AES-256-GCM 本地加密，且绝不导出到 key.txt。',
         mgmtKeyForbidden: 'OpenRouter 返回 403。权限不足——需要 OpenRouter Settings → Management Keys 中的管理密钥。',
         mgmtRateLimit: '请求受限 (HTTP 429)，{s} 秒后重试。',
         statsBalance: '余额 / 消费',
@@ -1074,7 +1203,25 @@
         statsNoActivity: '所选 {r} 时间段内暂无活动记录。',
         skillBots: '机器人: {i}/{t}',
         skillOpenCode: 'OpenCode',
-        reinstallAll: '同步到全部'
+        reinstallAll: '同步到全部',
+        tabThresholds: '阈值',
+        tabWidget: '状态栏',
+        sbPreviewLabel: '实时预览',
+        sbVisible: '在状态栏显示',
+        sbFormatLabel: '显示格式',
+        sbModes: { auto: '自动', rpd: 'RPD', percent: '%', bars: '进度条', spend: '消费 $', balance: '余额 $', combined: 'RPD + $' },
+        sbShowPrefix: '显示 "OR" 前缀',
+        sbShowPace: '显示实时速率',
+        sbClickActionLabel: '点击操作',
+        sbClickOpen: '打开面板并刷新',
+        sbClickRefresh: '仅刷新',
+        sbHiddenPreview: '已在状态栏隐藏',
+        getKeyLink: '获取密钥 ↗',
+        qlActivity: 'OpenRouter ↗',
+        qlCredits: '余额 ↗',
+        qlApiKeys: 'API 密钥 ↗',
+        qlMgmtKeys: '管理密钥 ↗',
+        qlStar: '★ 在 GitHub 点赞 ↗'
       }
     };
 
@@ -1098,6 +1245,7 @@
     let langOpen = false;
     let accOpen = false;
     let settingsOpen = false;
+    let settingsTab = 'thresholds';
     let openCfg = null;
     let sectOpen = { stats: false, key: false, skill: false, logs: false };
     let keyDraft = '';
@@ -1134,6 +1282,93 @@
 
     async function req(name, input) {
       return await orca.plugin.request(name, input || {});
+    }
+
+    function openExternalUrl(url) {
+      if (!url) return;
+      try {
+        if (window.orca && window.orca.shell && typeof window.orca.shell.openExternal === 'function') {
+          window.orca.shell.openExternal(url);
+          return;
+        }
+      } catch (e) { /* fallback */ }
+      try { window.open(url, '_blank', 'noopener,noreferrer'); } catch (e) { /* ignore */ }
+    }
+
+    function getStatusBarCfg(q) {
+      var d = { visible: true, mode: 'auto', showPace: true, showPrefix: true, clickAction: 'open' };
+      var c = (q && q.statusBarConfig) || {};
+      return {
+        visible: typeof c.visible === 'boolean' ? c.visible : d.visible,
+        mode: c.mode || d.mode,
+        showPace: typeof c.showPace === 'boolean' ? c.showPace : d.showPace,
+        showPrefix: typeof c.showPrefix === 'boolean' ? c.showPrefix : d.showPrefix,
+        clickAction: (c.clickAction === 'refresh' || c.clickAction === 'open') ? c.clickAction : d.clickAction
+      };
+    }
+
+    function fmtCompactRpdPreview(n) {
+      if (n >= 1000 && n % 1000 === 0) return Math.round(n / 1000) + 'k';
+      if (n >= 10000) return Math.round(n / 1000) + 'k';
+      return String(Math.round(n || 0));
+    }
+
+    function fmtUsdPreview(v) {
+      if (typeof v !== 'number' || !isFinite(v) || v <= 0) return '$0.00';
+      if (v < 0.01) return '$' + v.toFixed(4);
+      return '$' + v.toFixed(2);
+    }
+
+    function formatStatusBarPreview(q, cfg) {
+      if (!cfg.visible) {
+        return { visible: false, text: L.sbHiddenPreview, color: '#8a8a93' };
+      }
+      var prefix = cfg.showPrefix ? 'OR ' : '';
+      if (!q || !q.hasKey) {
+        return { visible: true, text: prefix + '—', color: '#8a8a93' };
+      }
+      if (!q.ok) {
+        return { visible: true, text: prefix + '!', color: COLORS.eco };
+      }
+      var eff = q.effectiveMode || 'turbo';
+      var color = COLORS[eff] || COLORS.turbo;
+      var remStr = fmtCompactRpdPreview(q.remaining);
+      var limStr = fmtCompactRpdPreview(q.limit);
+      var pct = q.limit > 0 ? Math.max(0, Math.min(100, Math.round((q.remaining / q.limit) * 100))) : 0;
+      var rpm = q.liveRate && q.liveRate.rpm;
+      var paceStr = (cfg.showPace && rpm !== null && rpm > 0) ? (' · ' + rpm.toFixed(1) + '/m') : '';
+      var usdPerHour = q.liveSpend && q.liveSpend.usdPerHour;
+      var spendPaceStr = (cfg.showPace && usdPerHour !== null && usdPerHour > 0) ? (' · $' + usdPerHour.toFixed(2) + '/h') : '';
+      var ku = q.keyUsage || {};
+      var dailyStr = fmtUsdPreview(ku.daily);
+      var cachedBal = (typeof q.cachedBalance === 'number')
+        ? q.cachedBalance
+        : (analyticsState && analyticsState.data && typeof analyticsState.data.balance === 'number' ? analyticsState.data.balance : null);
+      var balNum = typeof cachedBal === 'number' ? cachedBal : (typeof ku.limitRemaining === 'number' ? ku.limitRemaining : null);
+      var balStr = balNum !== null ? ('$' + balNum.toFixed(2)) : '$—';
+      var isPaidHeavy = (ku.monthly || 0) >= 1.0 && ku.daily !== null && ku.daily !== undefined;
+      var body = '';
+      if (cfg.mode === 'rpd') {
+        body = remStr + '/' + limStr + paceStr;
+      } else if (cfg.mode === 'percent') {
+        body = paceStr ? (pct + '%' + paceStr) : (q.limit === 0 && spendPaceStr ? (pct + '%' + spendPaceStr) : (pct + '%'));
+      } else if (cfg.mode === 'bars') {
+        var filled = Math.max(0, Math.min(6, Math.round((pct / 100) * 6)));
+        body = '█'.repeat(filled) + '░'.repeat(6 - filled) + ' ' + pct + '%';
+      } else if (cfg.mode === 'spend') {
+        body = dailyStr + spendPaceStr;
+      } else if (cfg.mode === 'balance') {
+        body = (cfg.showPace && ku.daily !== null && ku.daily !== undefined) ? (balStr + ' · ' + dailyStr + '/d') : balStr;
+      } else if (cfg.mode === 'combined') {
+        body = typeof cachedBal === 'number' ? (remStr + '/' + limStr + ' · $' + cachedBal.toFixed(2)) : (remStr + '/' + limStr + ' · ' + dailyStr);
+      } else {
+        if (isPaidHeavy) {
+          body = typeof cachedBal === 'number' ? (dailyStr + ' · $' + cachedBal.toFixed(2)) : dailyStr;
+        } else {
+          body = remStr + '/' + limStr + paceStr;
+        }
+      }
+      return { visible: true, text: prefix + body, color: color };
     }
 
     function fmtResetLocal(resetAt) {
@@ -1781,13 +2016,19 @@
           '</div>' +
           '<div class="sect-body">' +
             '<div class="sub-head"><span>' + L.apiKeySub + '</span>' +
-              '<span class="key-status ' + (hasApi ? 'set' : '') + '">' + apiPill + '</span>' +
+              '<span style="display:inline-flex;align-items:center;gap:6px">' +
+                '<button class="get-key-link" type="button" data-ext-url="https://openrouter.ai/settings/keys">' + L.getKeyLink + '</button>' +
+                '<span class="key-status ' + (hasApi ? 'set' : '') + '">' + apiPill + '</span>' +
+              '</span>' +
             '</div>' +
             apiBody +
             '<div class="sub-sep"></div>' +
             '<div id="mgmtKeySection">' +
               '<div class="sub-head"><span>' + L.mgmtKeyTitle + '</span>' +
-                '<span class="key-status ' + (hasMgmt ? 'set' : '') + '">' + mgmtPill + '</span>' +
+                '<span style="display:inline-flex;align-items:center;gap:6px">' +
+                  '<button class="get-key-link" type="button" data-ext-url="https://openrouter.ai/settings/management-keys">' + L.getKeyLink + '</button>' +
+                  '<span class="key-status ' + (hasMgmt ? 'set' : '') + '">' + mgmtPill + '</span>' +
+                '</span>' +
               '</div>' +
               mgmtBody +
             '</div>' +
@@ -1896,11 +2137,11 @@
       const ecoPct = Math.max(0, Math.min(100, (dEco / maxLim) * 100));
       const balPct = Math.max(0, Math.min(100 - ecoPct, ((dTurbo - dEco) / maxLim) * 100));
       const turboPct = Math.max(0, 100 - ecoPct - balPct);
-      const settingsModal = settingsOpen ? ('' +
-        '<div class="modal-bg" id="modalBg">' +
-          '<div class="modal">' +
-            '<div class="modal-head"><span>' + L.thresholdsTitle + '</span>' +
-              '<button class="icon-btn" id="modalClose" title="' + L.close + '">✕</button></div>' +
+      const sbCfg = getStatusBarCfg(q);
+      const sbPrev = formatStatusBarPreview(q, sbCfg);
+      const gaugeSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="' + sbPrev.color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>';
+      const sbModesOrder = ['auto', 'rpd', 'percent', 'bars', 'spend', 'balance', 'combined'];
+      const thresholdsTabHtml = '' +
             '<div class="thr-bar-wrap">' +
               '<div class="thr-bar">' +
                 '<div class="thr-seg eco" id="thrSegEco" style="width:' + ecoPct.toFixed(1) + '%"></div>' +
@@ -1938,7 +2179,41 @@
             '<div class="modal-foot">' +
               '<button class="full-btn" id="resetThr">' + L.resetDefaults + '</button>' +
               '<button class="save-btn" id="saveThr" disabled>' + L.saveThresholds + '</button>' +
+            '</div>';
+      const widgetTabHtml = '' +
+            '<div class="sb-preview">' +
+              '<div class="sb-preview-lbl">' + esc(L.sbPreviewLabel) + '</div>' +
+              '<div class="sb-preview-bar ' + (sbPrev.visible ? '' : 'hidden-state') + '">' + gaugeSvg + '<span>' + esc(sbPrev.text) + '</span></div>' +
+              '<div class="sb-preview-cap">' + esc(L.sbClickActionLabel + ': ' + (sbCfg.clickAction === 'refresh' ? L.sbClickRefresh : L.sbClickOpen)) + '</div>' +
             '</div>' +
+            '<label class="sb-check"><input type="checkbox" id="sbVisible" ' + (sbCfg.visible ? 'checked' : '') + ' /><span>' + esc(L.sbVisible) + '</span></label>' +
+            '<div class="sb-group">' +
+              '<div class="sb-group-lbl">' + esc(L.sbFormatLabel) + '</div>' +
+              '<div class="sb-pills">' +
+                sbModesOrder.map(function (m) {
+                  return '<button type="button" class="sb-pill ' + (sbCfg.mode === m ? 'active' : '') + '" data-sb-mode="' + m + '">' + esc(L.sbModes[m]) + '</button>';
+                }).join('') +
+              '</div>' +
+            '</div>' +
+            '<label class="sb-check"><input type="checkbox" id="sbShowPrefix" ' + (sbCfg.showPrefix ? 'checked' : '') + ' /><span>' + esc(L.sbShowPrefix) + '</span></label>' +
+            '<label class="sb-check"><input type="checkbox" id="sbShowPace" ' + (sbCfg.showPace ? 'checked' : '') + ' /><span>' + esc(L.sbShowPace) + '</span></label>' +
+            '<div class="sb-group" style="margin-bottom:0">' +
+              '<div class="sb-group-lbl">' + esc(L.sbClickActionLabel) + '</div>' +
+              '<div class="sb-seg">' +
+                '<button type="button" class="sb-seg-btn ' + (sbCfg.clickAction !== 'refresh' ? 'active' : '') + '" data-sb-click="open">' + esc(L.sbClickOpen) + '</button>' +
+                '<button type="button" class="sb-seg-btn ' + (sbCfg.clickAction === 'refresh' ? 'active' : '') + '" data-sb-click="refresh">' + esc(L.sbClickRefresh) + '</button>' +
+              '</div>' +
+            '</div>';
+      const settingsModal = settingsOpen ? ('' +
+        '<div class="modal-bg" id="modalBg">' +
+          '<div class="modal">' +
+            '<div class="modal-head"><span>' + (settingsTab === 'widget' ? L.tabWidget : L.thresholdsTitle) + '</span>' +
+              '<button class="icon-btn" id="modalClose" title="' + L.close + '">✕</button></div>' +
+            '<div class="modal-tabs">' +
+              '<button type="button" class="modal-tab ' + (settingsTab === 'thresholds' ? 'active' : '') + '" data-settings-tab="thresholds">' + esc(L.tabThresholds) + '</button>' +
+              '<button type="button" class="modal-tab ' + (settingsTab === 'widget' ? 'active' : '') + '" data-settings-tab="widget">' + esc(L.tabWidget) + '</button>' +
+            '</div>' +
+            (settingsTab === 'widget' ? widgetTabHtml : thresholdsTabHtml) +
           '</div>' +
         '</div>') : '';
 
@@ -1998,6 +2273,17 @@
           '<div class="sect-body">' +
             '<pre id="logview">' + logHtml(q._logs) + '</pre>' +
           '</div>' +
+        '</div>' +
+
+        // 5. Quick Links footer
+        '<div class="quick-links">' +
+          '<div class="ql-row">' +
+            '<button type="button" class="ql-pill" data-ext-url="https://openrouter.ai/activity">' + esc(L.qlActivity) + '</button>' +
+            '<button type="button" class="ql-pill" data-ext-url="https://openrouter.ai/credits">' + esc(L.qlCredits) + '</button>' +
+            '<button type="button" class="ql-pill" data-ext-url="https://openrouter.ai/settings/keys">' + esc(L.qlApiKeys) + '</button>' +
+            '<button type="button" class="ql-pill" data-ext-url="https://openrouter.ai/settings/management-keys">' + esc(L.qlMgmtKeys) + '</button>' +
+          '</div>' +
+          '<button type="button" class="ql-star" data-ext-url="https://github.com/sleet1k/orca-quota-panel">' + esc(L.qlStar) + '</button>' +
         '</div>' +
 
         settingsModal +
@@ -2221,13 +2507,51 @@
         }
       };
 
-      // settings gear — open/close thresholds modal
+      // settings gear — open/close settings modal
       var gearBtn = document.getElementById('gearBtn');
       if (gearBtn) gearBtn.onclick = function () { settingsOpen = !settingsOpen; render(); };
       var modalClose = document.getElementById('modalClose');
       if (modalClose) modalClose.onclick = function () { settingsOpen = false; render(); };
       var modalBg = document.getElementById('modalBg');
       if (modalBg) modalBg.onclick = function (ev) { if (ev.target === modalBg) { settingsOpen = false; render(); } };
+
+      // settings tabs + live status bar widget controls
+      document.querySelectorAll('[data-settings-tab]').forEach(function (btn) {
+        btn.onclick = function () {
+          settingsTab = btn.getAttribute('data-settings-tab') || 'thresholds';
+          render();
+        };
+      });
+      function updateWidgetCfg(patch) {
+        if (!state) return;
+        var next = Object.assign({}, getStatusBarCfg(state), patch);
+        state.statusBarConfig = next;
+        render();
+        req('quota.setStatusBarConfig', { config: next }).then(function (res) {
+          if (res && res.ok && res.config && state) state.statusBarConfig = res.config;
+        }).catch(function () { /* ignore */ });
+      }
+      var sbVisEl = document.getElementById('sbVisible');
+      if (sbVisEl) sbVisEl.onchange = function () { updateWidgetCfg({ visible: !!sbVisEl.checked }); };
+      var sbPrefEl = document.getElementById('sbShowPrefix');
+      if (sbPrefEl) sbPrefEl.onchange = function () { updateWidgetCfg({ showPrefix: !!sbPrefEl.checked }); };
+      var sbPaceEl = document.getElementById('sbShowPace');
+      if (sbPaceEl) sbPaceEl.onchange = function () { updateWidgetCfg({ showPace: !!sbPaceEl.checked }); };
+      document.querySelectorAll('[data-sb-mode]').forEach(function (btn) {
+        btn.onclick = function () { updateWidgetCfg({ mode: btn.getAttribute('data-sb-mode') }); };
+      });
+      document.querySelectorAll('[data-sb-click]').forEach(function (btn) {
+        btn.onclick = function () { updateWidgetCfg({ clickAction: btn.getAttribute('data-sb-click') }); };
+      });
+
+      // external links (safe openExternal / window.open)
+      document.querySelectorAll('[data-ext-url]').forEach(function (el) {
+        el.onclick = function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openExternalUrl(el.getAttribute('data-ext-url'));
+        };
+      });
 
       // collapsible sections
       document.querySelectorAll('[data-sect-head]').forEach(function (h) {

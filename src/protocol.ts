@@ -8,6 +8,16 @@ export type Lang = 'en' | 'ru' | 'zh'
 export type AnalyticsRange = '30m' | '1h' | '6h' | '24h' | '48h' | '7d' | '30d'
 export type AnalyticsGranularity = 'minute' | 'hour' | 'day'
 export type AnalyticsSource = 'analytics-api' | 'activity-fallback'
+export type StatusBarDisplayMode = 'auto' | 'rpd' | 'percent' | 'bars' | 'spend' | 'balance' | 'combined'
+export type StatusBarClickAction = 'open' | 'refresh'
+
+export interface StatusBarConfig {
+  visible: boolean
+  mode: StatusBarDisplayMode
+  showPace: boolean
+  showPrefix: boolean
+  clickAction: StatusBarClickAction
+}
 
 /** Per-mode конфиг-метаданные. Плагин их ХРАНИТ и показывает, но НЕ применяет к агенту —
  * реальные effort/модели/воркеры задаёт агент Orca при запуске.
@@ -160,6 +170,8 @@ declare module 'orca' {
         liveRate: LiveRateStats
         liveSpend: LiveSpendStats
         modeConfigs: ModeConfigs
+        statusBarConfig: StatusBarConfig
+        cachedBalance?: number | null
         lang: Lang | null // сохранённый язык вручную, иначе null (автоопределение)
         version?: string
       }
@@ -178,6 +190,11 @@ declare module 'orca' {
     'quota.setModeConfig': {
       input: { mode: ConfigMode; config: ModeConfig }
       output: { ok: boolean; mode: ConfigMode; config: ModeConfig }
+    }
+    /** Настроить виджет в статус-баре. */
+    'quota.setStatusBarConfig': {
+      input: { config: Partial<StatusBarConfig> }
+      output: { ok: boolean; config: StatusBarConfig }
     }
     /** Задать/очистить API-ключ (пустой = очистить). pin — задать PIN для просмотра. */
     'quota.setKey': {

@@ -14,9 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cross-Install Encrypted Vault & Management Key PIN Reveal**:
   - Added machine-local AES-256-GCM encrypted fallback vault (`~/.orca/quota-panel/vault.enc`, mode `0o600` on POSIX, overridable via `QUOTA_PANEL_VAULT_PATH` for tests) storing encrypted API key, Management Key, and PIN hash across reinstalls and ID switches.
   - Added `quota.revealManagementKey` RPC and **Show key** button under **API keys → Management key** using the same PIN verification/creation flow, one-click copy, and 30s/collapse auto-hide.
-- **Orca Bottom Status Bar Widget & Refresh Command**:
-  - Contributed `refresh` command (`Quota Panel: Refresh Quota`) and `quota` status bar item in `orca-plugin.json` (bumping `version` to `1.4.0` and `engines.orca` to `>=1.4.248`).
-  - Added `formatStatusBar` / `updateStatusBar` (`OR 900/1k · 4.2/m` free-tier, `OR $1.42 · $42.60` paid-heavy, `OR —` unconfigured) with mode-colored tones, localized tooltips, 60s background polling with clean `deactivate()`, and live `quota.updated` panel events.
+- **Orca Bottom Status Bar Widget, Click-to-Open & Refresh Commands**:
+  - Contributed `open` (`Quota Panel: Open Panel`) and `refresh` (`Quota Panel: Refresh Quota`) commands in `orca-plugin.json` (with `statusBarItems[0].command` set to `open`, plus `author` and `homepage` metadata).
+  - Added `StatusBarConfig` (`visible`, `mode`: `'auto' | 'rpd' | 'percent' | 'bars' | 'spend' | 'balance' | 'combined'`, `showPace`, `showPrefix`, `clickAction`: `'open' | 'refresh'`) and `quota.setStatusBarConfig` RPC in `src/protocol.ts` and `src/worker.ts`, with immediate status bar re-rendering, `quota.updated` broadcasts, `latestCachedBalance` hydration on `activate()`, and clean 1-line localized summaries from `open` / `refresh`.
+  - Upgraded the `⚙` Settings modal in `src/panel.html` with a 2-tab switcher (**Thresholds** | **Status bar**) featuring a live miniature dark status-bar preview, 7 format pills, prefix/pace/visibility toggles, and click-action switcher.
+- **Built-in Quick Links & Inline Key Creation Links**:
+  - Added `openExternalUrl` (`window.orca.shell.openExternal` with `window.open` fallback), inline **Get key ↗** buttons next to API key and Management key headers (and updated `mgmtKeyHint` to `openrouter.ai/settings/management-keys`), plus a compact **Quick Links** footer (`OpenRouter ↗`, `Credits ↗`, `API Keys ↗`, `Mgmt Keys ↗`, and `★ Star on GitHub ↗`).
 
 ### Fixed
 - **Skill `(optional)` label contrast**: updated the `(optional)` / `(опционально)` / `(可选)` label color in `src/panel.html` from `var(--orca-muted)` to `var(--orca-muted-foreground, #8a8a93)` for crisp legibility on dark backgrounds.

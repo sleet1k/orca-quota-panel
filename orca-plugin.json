@@ -11,6 +11,11 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "license": "MIT",
+  "author": {
+    "name": "sleet1k",
+    "url": "https://github.com/sleet1k"
+  },
+  "homepage": "https://github.com/sleet1k/orca-quota-panel",
   "repository": "https://github.com/sleet1k/orca-quota-panel",
   "icon": "assets/icon.png",
   "cover": {
@@ -40,6 +45,10 @@
   "contributes": {
     "commands": [
       {
+        "id": "open",
+        "title": "Quota Panel: Open Panel"
+      },
+      {
         "id": "refresh",
         "title": "Quota Panel: Refresh Quota"
       }
@@ -49,8 +58,8 @@
         "id": "quota",
         "icon": "gauge",
         "text": "OR …",
-        "tooltip": "OpenRouter Quota — click to refresh",
-        "command": "refresh"
+        "tooltip": "OpenRouter Quota — click to open panel & refresh",
+        "command": "open"
       }
     ],
     "panels": [
