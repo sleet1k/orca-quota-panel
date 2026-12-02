@@ -531,6 +531,7 @@
         cfWinIdle: 'empty = idle',
         copyLogs: 'Copy',
         clearLogs: 'Clear',
+        logsEmpty: 'No logs yet',
         installedBadge: 'Installed',
         installTitle: 'Skill',
         skillOptional: '(optional)',
@@ -737,6 +738,7 @@
         cfWinIdle: 'пусто = простой',
         copyLogs: 'Копировать',
         clearLogs: 'Очистить',
+        logsEmpty: 'Логов пока нет',
         installedBadge: 'Установлен',
         installTitle: 'Скилл',
         skillOptional: '(опционально)',
@@ -943,6 +945,7 @@
         cfWinIdle: '留空 = 空闲',
         copyLogs: '复制',
         clearLogs: '清除',
+        logsEmpty: '暂无日志',
         installedBadge: '已安装',
         installTitle: '技能',
         skillOptional: '(可选)',
@@ -1829,7 +1832,7 @@
     }
 
     function logHtml(lines) {
-      if (!lines || !lines.length) return '';
+      if (!lines || !lines.length) return '<span style="color:var(--orca-muted-foreground)">' + esc(L.logsEmpty) + '</span>';
       return lines.map(function (l) {
         var t = new Date(l.ts).toLocaleTimeString();
         var line = String(l.line).replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; });

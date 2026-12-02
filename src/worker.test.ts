@@ -680,3 +680,59 @@ test('formatStatusBar formats free/paid/unconfigured states and refresh command 
     await worker.deactivate()
   }
 })
+
+test('quota.get deduplicates repeated HTTP 401 errors and logs recovery once on HTTP 200', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  const origKey = process.env.OPENROUTER_API_KEY
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-http-logs-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
+  process.env.OPENROUTER_API_KEY = 'sk-or-v1-http-log-test'
+
+  let status = 401
+  globalThis.fetch = (async () => {
+    if (status !== 200) {
+      return new Response(JSON.stringify({ error: { message: 'Unauthorized' } }), { status })
+    }
+    return new Response(JSON.stringify({
+      data: { free_model_daily_requests: { used: 10, limit: 1000, remaining: 990 }, is_free_tier: true }
+    }), { status: 200 })
+  }) as typeof fetch
+
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+  try {
+    await worker.request('quota.clearLogs', {})
+
+    const r1 = await worker.request('quota.get', {})
+    const r2 = await worker.request('quota.get', {})
+    assert.equal(r1.ok, false)
+    assert.equal(r2.ok, false)
+
+    const logsAfter401 = await worker.request('quota.getLogs', {})
+    const errCount = logsAfter401.lines.filter((l: any) => l.line === 'OpenRouter /api/v1/key HTTP 401').length
+    assert.equal(errCount, 1)
+
+    status = 200
+    const r3 = await worker.request('quota.get', {})
+    const r4 = await worker.request('quota.get', {})
+    assert.equal(r3.ok, true)
+    assert.equal(r4.ok, true)
+
+    const logsAfter200 = await worker.request('quota.getLogs', {})
+    const recCount = logsAfter200.lines.filter((l: any) => l.line === 'OpenRouter /api/v1/key recovered (HTTP 200)').length
+    assert.equal(recCount, 1)
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
+    if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+    rmSync(tmpDir, { recursive: true, force: true })
+  }
+})

@@ -1070,24 +1070,38 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.storage.get('automationId').then((v) => {
     if (typeof v === 'string' && v) automationIdCache = v
   }).catch(() => { /* ignore */ })
-  // Migrate a legacy plaintext key (storage or key.txt) into the encrypted blob.
-  orca.storage.get('orKeyEnc').then(async (enc) => {
-    if (typeof enc === 'string' && enc) return
-    let legacy: string | null = null
-    try { const s = await orca.storage.get('orKey'); if (typeof s === 'string' && s.trim()) legacy = s.trim() } catch { /* ignore */ }
-    const kf = getKeyFilePath()
-    if (!legacy && kf) { try { const k = readFileSync(kf, 'utf-8').trim(); if (k) legacy = k } catch { /* ignore */ } }
-    if (legacy) {
-      try { await orca.storage.set('orKeyEnc', encryptKey(legacy)); await orca.storage.delete('orKey') } catch { /* ignore */ }
-    }
-  }).catch(() => { /* ignore */ })
-
   const rec = (level: string, line: string): void => {
     LOG.push({ ts: Date.now(), level, line })
     if (LOG.length > 50) LOG.splice(0, LOG.length - 50)
     try { orca.log(line) } catch { /* ignore */ }
     orca.storage.set('logs', LOG.slice(-50)).catch(() => { /* ignore */ })
   }
+  let lastQuotaHttpErr: string | null = null
+
+  // Migrate a legacy plaintext key (storage or key.txt) into the encrypted blob.
+  orca.storage.get('orKeyEnc').then(async (existingEnc) => {
+    if (typeof existingEnc === 'string' && existingEnc) return
+    let legacy: string | null = null
+    let fromStorage = false
+    try {
+      const s = await orca.storage.get('orKey')
+      if (typeof s === 'string' && s.trim()) {
+        legacy = s.trim()
+        fromStorage = true
+      }
+    } catch { /* ignore */ }
+    const kf = getKeyFilePath()
+    if (!legacy && kf) { try { const k = readFileSync(kf, 'utf-8').trim(); if (k) legacy = k } catch { /* ignore */ } }
+    if (legacy) {
+      try {
+        const enc = encryptKey(legacy)
+        await orca.storage.set('orKeyEnc', enc)
+        await orca.storage.delete('orKey').catch(() => { /* ignore */ })
+        if (!readVault().orKeyEnc) updateVault({ orKeyEnc: enc })
+        rec('info', fromStorage ? 'migrated OpenRouter key from legacy storage (encrypted)' : 'migrated OpenRouter key from key.txt (encrypted)')
+      } catch { /* ignore */ }
+    }
+  }).catch(() => { /* ignore */ })
   orca.panels.handle('quota.setMode', async ({ mode }) => {
     saveMode(mode)
     return { ok: true, manualMode: mode }
@@ -1138,6 +1152,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         if (kf) { try { rmSync(kf, { force: true }) } catch { /* ignore */ } }
         rec('warn', 'OpenRouter key cleared')
       }
+      lastQuotaHttpErr = null
       return { ok: true, hasKey: !!k }
     } catch (e) {
       rec('error', 'setKey failed: ' + String(e))
@@ -1834,9 +1849,18 @@ async function fetchQuotaSnapshot(orca: OrcaWorkerApi): Promise<QuotaSnapshot> {
   try {
     const res = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${key}` } })
     if (!res.ok) {
+      const errTag = `OpenRouter /api/v1/key HTTP ${res.status}`
+      if (lastQuotaHttpErr !== errTag) {
+        rec('error', errTag)
+        lastQuotaHttpErr = errTag
+      }
       const snap: QuotaSnapshot = { ok: false, error: `OpenRouter ${res.status}`, used: 0, limit: 0, remaining: 0, creditsRemaining: null, isFreeTier: false, keyUsage: emptyUsage, liveRate: emptyLiveRate(defaultCap, resetAt, now), liveSpend: emptyLiveSpend(), ...base, effectiveMode: effective(0, manualMode, thresholds) }
       updateStatusBar(orca, snap)
       return snap
+    }
+    if (lastQuotaHttpErr !== null) {
+      rec('info', 'OpenRouter /api/v1/key recovered (HTTP 200)')
+      lastQuotaHttpErr = null
     }
     const j = await res.json()
     const d = j.data || {}
