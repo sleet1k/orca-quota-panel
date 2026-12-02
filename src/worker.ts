@@ -539,7 +539,8 @@ interface AnalyticsMetaInfo {
   fetchedAt: number
 }
 
-let analyticsCacheByRange: Partial<Record<AnalyticsRange, { data: AnalyticsData; fetchedAt: number }>> = {}
+const ANALYTICS_CACHE_VERSION = 2
+let analyticsCacheByRange: Partial<Record<AnalyticsRange, { v: number; data: AnalyticsData; fetchedAt: number }>> = {}
 let analyticsMetaCache: AnalyticsMetaInfo | null = null
 let latestCachedBalance: number | null = null
 let analyticsBackoffUntil = 0
@@ -777,10 +778,39 @@ export function aggregateAnalytics(
 
 function extractQueryRows(json: any): any[] {
   if (!json || typeof json !== 'object') return []
+  if (Array.isArray(json.data?.data)) return json.data.data
   if (Array.isArray(json.data?.rows)) return json.data.rows
   if (Array.isArray(json.rows)) return json.rows
   if (Array.isArray(json.data)) return json.data
   return []
+}
+
+const TIME_BUCKET_KEYS = [
+  'created_at__minute', 'created_at__hour', 'created_at__day', 'created_at__week', 'created_at__month',
+  'date__minute', 'date__hour', 'date__day', 'date__week', 'date__month',
+  'time_bucket', 'timestamp', 'bucket', 'time', 'date'
+] as const
+
+function pickTimeBucket(obj: any): string {
+  if (!obj || typeof obj !== 'object') return ''
+  for (const k of TIME_BUCKET_KEYS) {
+    if (typeof obj[k] === 'string' && obj[k].trim()) return obj[k].trim()
+  }
+  for (const k of Object.keys(obj)) {
+    if (/__(minute|hour|day|week|month)$/.test(k) && typeof obj[k] === 'string' && obj[k].trim()) {
+      return obj[k].trim()
+    }
+  }
+  return ''
+}
+
+function normalizeBucketKey(raw: string, granularity: 'minute' | 'hour' | 'day'): string {
+  const trimmed = raw.trim()
+  if (granularity === 'day') return trimmed.slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+    return trimmed.replace(' ', 'T') + 'Z'
+  }
+  return trimmed
 }
 
 function pickMetric(m: any, ...keys: string[]): number {
@@ -833,13 +863,13 @@ export function aggregateAnalyticsQuery(
     if (!r || typeof r !== 'object') continue
     const m = r.metrics && typeof r.metrics === 'object' ? r.metrics : r
     const d = r.dimensions && typeof r.dimensions === 'object' ? r.dimensions : r
-    const spend = pickMetric(m, 'total_cost', 'total_usage', 'usage', 'cost')
+    const spend = pickMetric(m, 'total_usage', 'total_cost', 'usage', 'cost')
     const reqs = pickMetric(m, 'request_count', 'requests')
-    const pTok = pickMetric(m, 'prompt_tokens')
-    const cTok = pickMetric(m, 'completion_tokens')
+    const pTok = pickMetric(m, 'tokens_prompt', 'prompt_tokens')
+    const cTok = pickMetric(m, 'tokens_completion', 'completion_tokens')
     const cchTok = pickMetric(m, 'cached_tokens')
     const rsnTok = pickMetric(m, 'reasoning_tokens')
-    const tokens = pTok + cTok
+    const tokens = (pTok + cTok) || pickMetric(m, 'tokens_total', 'total_tokens')
 
     spend30d += spend
     totalRequests += reqs
@@ -887,9 +917,9 @@ export function aggregateAnalyticsQuery(
 
     // If seriesRows wasn't provided separately, also check for bucket timestamp in breakdown rows.
     if (sRows.length === 0) {
-      const ts = pickDim(d, 'timestamp', 'bucket', 'time', 'date')
+      const ts = pickTimeBucket(d) || pickTimeBucket(r)
       if (ts) {
-        const key = spec.granularity === 'day' ? ts.slice(0, 10) : ts
+        const key = normalizeBucketKey(ts, spec.granularity)
         const prevB = byBucket.get(key) || { date: key, requests: 0, tokens: 0, spend: 0 }
         prevB.spend += spend
         prevB.requests += reqs
@@ -903,14 +933,14 @@ export function aggregateAnalyticsQuery(
     if (!r || typeof r !== 'object') continue
     const m = r.metrics && typeof r.metrics === 'object' ? r.metrics : r
     const d = r.dimensions && typeof r.dimensions === 'object' ? r.dimensions : r
-    const ts = pickDim(d, 'timestamp', 'bucket', 'time', 'date') || pickDim(r, 'timestamp', 'bucket', 'time', 'date')
+    const ts = pickTimeBucket(d) || pickTimeBucket(r)
     if (!ts) continue
-    const spend = pickMetric(m, 'total_cost', 'total_usage', 'usage', 'cost')
+    const spend = pickMetric(m, 'total_usage', 'total_cost', 'usage', 'cost')
     const reqs = pickMetric(m, 'request_count', 'requests')
-    const pTok = pickMetric(m, 'prompt_tokens')
-    const cTok = pickMetric(m, 'completion_tokens')
-    const tokens = pTok + cTok
-    const key = spec.granularity === 'day' ? ts.slice(0, 10) : ts
+    const pTok = pickMetric(m, 'tokens_prompt', 'prompt_tokens')
+    const cTok = pickMetric(m, 'tokens_completion', 'completion_tokens')
+    const tokens = (pTok + cTok) || pickMetric(m, 'tokens_total', 'total_tokens')
+    const key = normalizeBucketKey(ts, spec.granularity)
     const prevB = byBucket.get(key) || { date: key, requests: 0, tokens: 0, spend: 0 }
     prevB.spend += spend
     prevB.requests += reqs
@@ -922,9 +952,9 @@ export function aggregateAnalyticsQuery(
   const totals = breakdownJson?.data?.totals
   if (totals && typeof totals === 'object' && bRows.length === 0) {
     totalRequests = pickMetric(totals, 'request_count', 'requests')
-    spend30d = pickMetric(totals, 'total_cost', 'total_usage', 'usage', 'cost')
-    promptTokens = pickMetric(totals, 'prompt_tokens')
-    completionTokens = pickMetric(totals, 'completion_tokens')
+    spend30d = pickMetric(totals, 'total_usage', 'total_cost', 'usage', 'cost')
+    promptTokens = pickMetric(totals, 'tokens_prompt', 'prompt_tokens')
+    completionTokens = pickMetric(totals, 'tokens_completion', 'completion_tokens')
     cachedTokens = pickMetric(totals, 'cached_tokens')
     reasoningTokens = pickMetric(totals, 'reasoning_tokens')
   }
@@ -971,14 +1001,32 @@ export function aggregateAnalyticsQuery(
     .sort((a, b) => (b.requests - a.requests) || (b.tokens - a.tokens) || (b.spend - a.spend))
     .slice(0, 5)
 
+  const activeDates = new Set<string>()
+  for (const pt of byBucket.values()) {
+    if (pt.requests > 0 && pt.date.length >= 10) {
+      activeDates.add(pt.date.slice(0, 10))
+    }
+  }
+
   const dailySeries = Array.from(byBucket.values())
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(-60)
 
-  const activeDays = dailySeries.filter((d) => d.requests > 0).length
-  const avgRequestsPerActiveDay = activeDays > 0 ? Math.round(totalRequests / activeDays) : 0
-  const daysSpan = Math.max(1 / 24, spec.ms / 86400_000)
-  const avgSpendPerDay = spend30d / Math.max(1, Math.min(daysSpan, activeDays || 1))
+  const activeBuckets = dailySeries.filter((d) => d.requests > 0).length
+  let activeDays: number
+  let avgRequestsPerActiveDay: number
+  let avgSpendPerDay: number
+  if (spec.granularity === 'day') {
+    activeDays = activeDates.size || activeBuckets
+    const avgWindowDays = Math.max(1, activeDays)
+    avgRequestsPerActiveDay = activeDays > 0 ? Math.round(totalRequests / avgWindowDays) : 0
+    avgSpendPerDay = spend30d / avgWindowDays
+  } else {
+    activeDays = activeBuckets
+    const spanDays = Math.max(1 / 24, spec.ms / 86400_000)
+    avgRequestsPerActiveDay = totalRequests > 0 ? Math.round(totalRequests / Math.max(1, activeDates.size || 1)) : 0
+    avgSpendPerDay = spend30d / spanDays
+  }
   const avgCostPerReq = totalRequests > 0 ? spend30d / totalRequests : 0
   const avgCostPer1MTokens = totalTokens > 0 ? (spend30d / totalTokens) * 1_000_000 : 0
   const runwayDays = balance !== null && avgSpendPerDay > 0
@@ -1142,8 +1190,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!storedMap || typeof storedMap !== 'object') return
     let bestTs = -1
     let bestBal: number | null = null
-    for (const v of Object.values(storedMap as Record<string, { data?: AnalyticsData; fetchedAt?: number }>)) {
-      if (v && typeof v === 'object' && v.data && typeof v.data.balance === 'number' && isFinite(v.data.balance)) {
+    for (const v of Object.values(storedMap as Record<string, { v?: number; data?: AnalyticsData; fetchedAt?: number }>)) {
+      if (v && typeof v === 'object' && v.v === ANALYTICS_CACHE_VERSION && v.data && typeof v.data.balance === 'number' && isFinite(v.data.balance)) {
         const ts = typeof v.fetchedAt === 'number' ? v.fetchedAt : 0
         if (ts >= bestTs) {
           bestTs = ts
@@ -1415,7 +1463,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { ok: true, meta: analyticsMetaCache }
     }
     const defaultMeta: AnalyticsMetaInfo = {
-      metrics: ['request_count', 'total_cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'reasoning_tokens'],
+      metrics: ['request_count', 'total_usage', 'tokens_prompt', 'tokens_completion', 'cached_tokens', 'reasoning_tokens'],
       dimensions: ['model', 'provider'],
       timeDimension: null,
       fetchedAt: now
@@ -1441,11 +1489,17 @@ export default function activate(orca: OrcaWorkerApi): void {
         else if (availMetrics.includes('requests')) metrics.push('requests')
         else metrics.push('request_count')
 
-        if (availMetrics.includes('total_cost')) metrics.push('total_cost')
-        else if (availMetrics.includes('total_usage')) metrics.push('total_usage')
-        else metrics.push('total_cost')
+        if (availMetrics.includes('total_usage')) metrics.push('total_usage')
+        else if (availMetrics.includes('total_cost')) metrics.push('total_cost')
+        else metrics.push('total_usage')
 
-        for (const m of ['prompt_tokens', 'completion_tokens', 'cached_tokens', 'reasoning_tokens']) {
+        if (availMetrics.length === 0 || availMetrics.includes('tokens_prompt')) metrics.push('tokens_prompt')
+        else if (availMetrics.includes('prompt_tokens')) metrics.push('prompt_tokens')
+
+        if (availMetrics.length === 0 || availMetrics.includes('tokens_completion')) metrics.push('tokens_completion')
+        else if (availMetrics.includes('completion_tokens')) metrics.push('completion_tokens')
+
+        for (const m of ['cached_tokens', 'reasoning_tokens']) {
           if (availMetrics.length === 0 || availMetrics.includes(m)) metrics.push(m)
         }
         const dimensions: string[] = []
@@ -1474,11 +1528,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     const now = Date.now()
     if (Object.keys(analyticsCacheByRange).length === 0) {
       try {
-        const storedMap = await orca.storage.get('analyticsCacheByRange') as Record<string, { data?: AnalyticsData; fetchedAt?: number }> | undefined
+        const storedMap = await orca.storage.get('analyticsCacheByRange') as Record<string, { v?: number; data?: AnalyticsData; fetchedAt?: number }> | undefined
         if (storedMap && typeof storedMap === 'object') {
           for (const [k, v] of Object.entries(storedMap)) {
-            if (v && v.data && typeof v.fetchedAt === 'number') {
-              analyticsCacheByRange[normalizeRange(k)] = { data: v.data, fetchedAt: v.fetchedAt }
+            if (v && typeof v === 'object' && v.v === ANALYTICS_CACHE_VERSION && v.data && typeof v.fetchedAt === 'number') {
+              analyticsCacheByRange[normalizeRange(k)] = { v: ANALYTICS_CACHE_VERSION, data: v.data, fetchedAt: v.fetchedAt }
               if (typeof v.data.balance === 'number') latestCachedBalance = v.data.balance
             }
           }
@@ -1612,7 +1666,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (typeof data.balance === 'number') latestCachedBalance = data.balance
       analyticsBackoffCount = 0
       analyticsBackoffUntil = 0
-      analyticsCacheByRange[range] = { data, fetchedAt: now }
+      analyticsCacheByRange[range] = { v: ANALYTICS_CACHE_VERSION, data, fetchedAt: now }
       orca.storage.set('analyticsCacheByRange', analyticsCacheByRange as any).catch(() => { /* ignore */ })
       return { ok: true, status: 'ok', hasMgmtKey: true, cached: false, data }
     } catch (e) {

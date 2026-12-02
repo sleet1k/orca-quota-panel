@@ -835,8 +835,8 @@ test('quota.setStatusBarConfig persists, sanitizes, updates status bar immediate
   const host = mockHost({
     storage: {
       analyticsCacheByRange: {
-        '7d': { fetchedAt: 100, data: { balance: 11.11 } },
-        '30d': { fetchedAt: 200, data: { balance: 24.5 } }
+        '7d': { v: 2, fetchedAt: 100, data: { balance: 11.11 } },
+        '30d': { v: 2, fetchedAt: 200, data: { balance: 24.5 } }
       }
     }
   })
@@ -923,6 +923,234 @@ test('open and refresh commands return clean 1-line localized summaries', async 
     else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
     if (origKey === undefined) delete process.env.OPENROUTER_API_KEY
     else process.env.OPENROUTER_API_KEY = origKey
+    await worker.deactivate()
+    try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+})
+
+test('live OpenRouter /analytics/meta and /analytics/query { data: { data: [...] } } parsing for 30d and 30m', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-live-shape-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
+  const host = mockHost({ storage: {} })
+  const worker = await mountWorker(main, { host })
+
+  const seenBodies: any[] = []
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const u = String(url)
+    if (u.endsWith('/api/v1/credits')) {
+      return new Response(JSON.stringify({ data: { total_credits: 20, total_usage: 5 } }), { status: 200 })
+    }
+    if (u.endsWith('/api/v1/analytics/meta')) {
+      return new Response(JSON.stringify({
+        data: {
+          metrics: [
+            { name: 'request_count' },
+            { name: 'total_usage' },
+            { name: 'tokens_total' },
+            { name: 'tokens_prompt' },
+            { name: 'tokens_completion' },
+            { name: 'reasoning_tokens' },
+            { name: 'cached_tokens' }
+          ],
+          dimensions: [{ name: 'model' }, { name: 'provider' }],
+          granularities: ['minute', 'hour', 'day']
+        }
+      }), { status: 200 })
+    }
+    if (u.endsWith('/api/v1/analytics/query')) {
+      const body = JSON.parse(String(init?.body || '{}'))
+      seenBodies.push(body)
+      const isBreakdown = Array.isArray(body.dimensions) && body.dimensions.includes('model')
+      if (body.granularity === 'day') {
+        if (isBreakdown) {
+          return new Response(JSON.stringify({
+            data: {
+              data: [
+                {
+                  created_at__day: '2026-12-01',
+                  model: 'anthropic/claude-3.5-sonnet',
+                  provider: 'Anthropic',
+                  request_count: 10,
+                  total_usage: 0.5,
+                  tokens_prompt: 1000,
+                  tokens_completion: 500,
+                  cached_tokens: null,
+                  reasoning_tokens: null
+                },
+                {
+                  created_at__day: '2026-12-02',
+                  model: 'openai/gpt-4o-mini',
+                  provider: 'OpenAI',
+                  request_count: 20,
+                  total_usage: 0.1,
+                  tokens_prompt: 2000,
+                  tokens_completion: 1000,
+                  cached_tokens: 500,
+                  reasoning_tokens: 100
+                }
+              ],
+              metadata: { query_time_ms: 12, row_count: 2, truncated: false }
+            }
+          }), { status: 200 })
+        }
+        return new Response(JSON.stringify({
+          data: {
+            data: [
+              { date__day: '2026-12-01', request_count: 10, total_usage: 0.5, tokens_prompt: 1000, tokens_completion: 500, cached_tokens: null, reasoning_tokens: null },
+              { date__day: '2026-12-02', request_count: 20, total_usage: 0.1, tokens_prompt: 2000, tokens_completion: 1000, cached_tokens: 500, reasoning_tokens: 100 }
+            ],
+            metadata: { query_time_ms: 8, row_count: 2, truncated: false }
+          }
+        }), { status: 200 })
+      }
+      if (body.granularity === 'minute') {
+        if (isBreakdown) {
+          return new Response(JSON.stringify({
+            data: {
+              data: [
+                {
+                  created_at__minute: '2026-12-02 20:40:00',
+                  model: 'openai/gpt-4o-mini',
+                  provider: 'OpenAI',
+                  request_count: 4,
+                  total_usage: 0.02,
+                  tokens_prompt: 400,
+                  tokens_completion: 200,
+                  cached_tokens: null,
+                  reasoning_tokens: null
+                }
+              ]
+            }
+          }), { status: 200 })
+        }
+        return new Response(JSON.stringify({
+          data: {
+            data: [
+              { date__minute: '2026-12-02 20:40:00', request_count: 3, total_usage: 0.015, tokens_prompt: 300, tokens_completion: 150 },
+              { date__minute: '2026-12-02 20:41:00', request_count: 1, total_usage: 0.005, tokens_prompt: 100, tokens_completion: 50 }
+            ]
+          }
+        }), { status: 200 })
+      }
+    }
+    return new Response('Not Found', { status: 404 })
+  }) as typeof fetch
+
+  try {
+    await worker.request('quota.setManagementKey', { key: 'sk-or-v1-mgmt-live' })
+
+    const r30d = await worker.request('quota.getAnalytics', { range: '30d' })
+    assert.equal(r30d.ok, true)
+    assert.equal(r30d.data?.source, 'analytics-api')
+    assert.equal(r30d.data?.totalRequests, 30)
+    assert.equal(Math.abs((r30d.data?.spend30d || 0) - 0.6) < 1e-9, true)
+    assert.equal(r30d.data?.promptTokens, 3000)
+    assert.equal(r30d.data?.completionTokens, 1500)
+    assert.equal(r30d.data?.totalTokens, 4500)
+    assert.equal(r30d.data?.cachedTokens, 500)
+    assert.equal(r30d.data?.reasoningTokens, 100)
+    assert.equal(r30d.data?.activeDays, 2)
+    assert.equal(r30d.data?.avgRequestsPerActiveDay, 15)
+    assert.deepEqual(r30d.data?.dailySeries.map((d: any) => d.date), ['2026-12-01', '2026-12-02'])
+    assert.equal(r30d.data?.topModels.length, 2)
+
+    assert.equal(seenBodies.length >= 2, true)
+    assert.deepEqual(seenBodies[0].metrics, [
+      'request_count',
+      'total_usage',
+      'tokens_prompt',
+      'tokens_completion',
+      'cached_tokens',
+      'reasoning_tokens'
+    ])
+
+    const r30m = await worker.request('quota.getAnalytics', { range: '30m' })
+    assert.equal(r30m.ok, true)
+    assert.equal(r30m.data?.granularity, 'minute')
+    assert.equal(r30m.data?.totalRequests, 4)
+    assert.equal(r30m.data?.totalTokens, 600)
+    assert.equal(r30m.data?.activeDays, 2)
+    assert.equal(r30m.data?.avgRequestsPerActiveDay, 4)
+    assert.deepEqual(
+      r30m.data?.dailySeries.map((d: any) => d.date),
+      ['2026-12-02T20:40:00Z', '2026-12-02T20:41:00Z']
+    )
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
+    await worker.deactivate()
+    try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+})
+
+test('legacy analyticsCacheByRange entries without v: 2 are ignored on hydration and re-fetched', async () => {
+  const origFetch = globalThis.fetch
+  const origVault = process.env.QUOTA_PANEL_VAULT_PATH
+  const origKeyFile = process.env.QUOTA_PANEL_KEY_FILE
+  const tmpDir = mkdtempSync(join(tmpdir(), 'qp-cache-v2-'))
+  process.env.QUOTA_PANEL_VAULT_PATH = join(tmpDir, 'vault.enc')
+  process.env.QUOTA_PANEL_KEY_FILE = join(tmpDir, 'key.txt')
+
+  const host = mockHost({
+    storage: {
+      analyticsCacheByRange: {
+        '30d': {
+          fetchedAt: Date.now(),
+          data: { range: '30d', totalRequests: 0, balance: 99.99, topModels: [], dailySeries: [] }
+        }
+      }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+
+  let queryCalls = 0
+  globalThis.fetch = (async (url: string | URL) => {
+    const u = String(url)
+    if (u.endsWith('/api/v1/credits')) {
+      return new Response(JSON.stringify({ data: { total_credits: 10, total_usage: 2 } }), { status: 200 })
+    }
+    if (u.endsWith('/api/v1/analytics/meta')) {
+      return new Response(JSON.stringify({
+        data: {
+          metrics: [{ name: 'request_count' }, { name: 'total_usage' }, { name: 'tokens_prompt' }, { name: 'tokens_completion' }],
+          dimensions: [{ name: 'model' }, { name: 'provider' }]
+        }
+      }), { status: 200 })
+    }
+    if (u.endsWith('/api/v1/analytics/query')) {
+      queryCalls += 1
+      return new Response(JSON.stringify({
+        data: {
+          data: [
+            { created_at__day: '2026-12-02', model: 'openai/gpt-4o-mini', provider: 'OpenAI', request_count: 7, total_usage: 0.05, tokens_prompt: 700, tokens_completion: 300 }
+          ]
+        }
+      }), { status: 200 })
+    }
+    return new Response('Not Found', { status: 404 })
+  }) as typeof fetch
+
+  try {
+    await worker.request('quota.setManagementKey', { key: 'sk-or-v1-mgmt-v2' })
+    const res = await worker.request('quota.getAnalytics', { range: '30d' })
+    assert.equal(res.ok, true)
+    assert.equal(res.cached, false)
+    assert.equal(queryCalls >= 2, true)
+    assert.equal(res.data?.totalRequests, 7)
+    assert.equal(res.data?.balance, 8)
+  } finally {
+    globalThis.fetch = origFetch
+    if (origVault === undefined) delete process.env.QUOTA_PANEL_VAULT_PATH
+    else process.env.QUOTA_PANEL_VAULT_PATH = origVault
+    if (origKeyFile === undefined) delete process.env.QUOTA_PANEL_KEY_FILE
+    else process.env.QUOTA_PANEL_KEY_FILE = origKeyFile
     await worker.deactivate()
     try { rmSync(tmpDir, { recursive: true, force: true }) } catch { /* ignore */ }
   }

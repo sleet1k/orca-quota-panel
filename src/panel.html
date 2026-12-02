@@ -18,6 +18,7 @@
     font-size: 13px;
     line-height: 1.35;
     padding: 10px;
+    padding-bottom: 56px;
     min-width: 260px;
   }
   .tnum { font-variant-numeric: tabular-nums; }
@@ -697,7 +698,10 @@
         forecastSafe: 'sustainable',
         etaHm: '~{h}h {m}m',
         etaM: '~{m}m',
-        activeDaysTpl: '{n} / 30d',
+        activeDaysTpl: '{n} / {d}',
+        activeIntervalMap: { '30m': '30m', '1h': '60m', '6h': '6h', '24h': '24h', '48h': '48h', '7d': '7d', '30d': '30d' },
+        statsActive: 'Active',
+        tipActiveSub: 'Active time buckets with requests in this window, plus today\'s UTC request count.',
         tipRate: 'Current request burn rate computed from recent quota samples (req/min and req/s). Bar shows utilization vs RPM cap (typically 20 RPM on OpenRouter free tier).',
         tipBurn: 'Projected hourly request rate at your current pace (req/h) and today\'s highest observed RPM peak.',
         tipSafePace: 'Sustainable hourly budget (req/h) from now until the daily reset at 00:00 UTC so you do not hit 0 early.',
@@ -922,7 +926,10 @@
         forecastSafe: 'в пределах нормы',
         etaHm: '~{h}ч {m}м',
         etaM: '~{m}м',
-        activeDaysTpl: '{n} / 30 дн',
+        activeDaysTpl: '{n} / {d}',
+        activeIntervalMap: { '30m': '30 м', '1h': '60 м', '6h': '6 ч', '24h': '24 ч', '48h': '48 ч', '7d': '7 дн', '30d': '30 дн' },
+        statsActive: 'Активно',
+        tipActiveSub: 'Активные интервалы с запросами за выбранный период, плюс число запросов за сегодня (UTC).',
         tipRate: 'Текущая скорость расхода по последним замерам квоты (запр/мин и запр/с). Полоса показывает загрузку относительно лимита RPM (обычно 20 RPM на free tier).',
         tipBurn: 'Прогноз часового расхода при текущем темпе (запр/ч) и максимальный зафиксированный пик RPM за сегодня.',
         tipSafePace: 'Сколько запр/ч можно безопасно тратить до ежедневного сброса в 00:00 UTC, чтобы не исчерпать квоту раньше времени.',
@@ -1147,7 +1154,10 @@
         forecastSafe: '可持续',
         etaHm: '~{h}小时 {m}分',
         etaM: '~{m}分',
-        activeDaysTpl: '{n} / 30 天',
+        activeDaysTpl: '{n} / {d}',
+        activeIntervalMap: { '30m': '30 分', '1h': '60 分', '6h': '6 时', '24h': '24 时', '48h': '48 时', '7d': '7 天', '30d': '30 天' },
+        statsActive: '活跃',
+        tipActiveSub: '所选时间窗口内有请求的时间段数，以及今日 UTC 请求数。',
         tipRate: '根据近期配额采样计算的当前请求速率（请求/分钟与请求/秒）。进度条显示相对于 RPM 上限（OpenRouter 免费版通常为 20 RPM）的利用率。',
         tipBurn: '按当前速率估算的每小时请求消耗（请求/小时）以及今日观测到的最高 RPM 峰值。',
         tipSafePace: '从现在到每日 00:00 UTC 重置前每小时可安全消耗的请求数（请求/小时），避免过早耗尽。',
@@ -1267,6 +1277,7 @@
     let mgmtEditing = false;
     let analyticsState = null;
     let analyticsLoading = false;
+    var analyticsReqSeq = 0;
     function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
     function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
     let tier1Mode = (function () { var v = lsGet('quotaPanel.tier1Mode'); return (v === 'rpd' || v === 'spend') ? v : null; })();
@@ -1539,7 +1550,12 @@
         try { var hp = await req('quota.hasPin'); if (hp && hp.ok) hasPin = hp.hasPin; } catch (e) { /* ignore */ }
         try { var lg = await req('quota.getLogs'); if (lg && lg.ok) state._logs = lg.lines || []; } catch (e) { /* ignore */ }
         if (state && state.hasMgmtKey) {
-          try { analyticsState = await req('quota.getAnalytics', { force: !!spin, range: analyticsRange }); } catch (e) { /* ignore */ }
+          var reqRange = analyticsRange;
+          var seq = ++analyticsReqSeq;
+          try {
+            var nextAn = await req('quota.getAnalytics', { force: !!spin, range: reqRange });
+            if (seq === analyticsReqSeq) analyticsState = nextAn;
+          } catch (e) { /* ignore */ }
         } else {
           analyticsState = { ok: false, status: 'no-key', hasMgmtKey: false, data: null };
         }
@@ -1633,8 +1649,11 @@
     }
 
     function fmtBucketLabel(dateStr, range) {
-      var s = String(dateStr || '');
+      var s = String(dateStr || '').trim();
       if (s.length <= 10) return s; // YYYY-MM-DD (daily or activity-fallback)
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(s)) {
+        s = s.replace(' ', 'T') + 'Z';
+      }
       var d = new Date(s);
       if (!isFinite(d.getTime())) return s;
       var pad = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -1849,7 +1868,8 @@
       var hasMgmt = !!(q && q.hasMgmtKey);
       var tier2Body = '';
 
-      var curRange = (an && an.data && an.data.range) || analyticsRange || '30d';
+      var isSwitchingRange = analyticsLoading && (!an || !an.data || an.data.range !== analyticsRange);
+      var curRange = isSwitchingRange ? analyticsRange : ((an && an.data && an.data.range) || analyticsRange || '30d');
       var rLabel = (L.rangeLabels && L.rangeLabels[curRange]) || curRange;
       var rangePills = '' +
         '<div class="range-pills">' +
@@ -1858,7 +1878,7 @@
             return '<button class="range-pill ' + (analyticsRange === rKey ? 'active' : '') + '" data-an-range="' + rKey + '">' + lbl + '</button>';
           }).join('') +
         '</div>';
-      var fallbackBadge = (an && an.data && an.data.source === 'activity-fallback' && curRange !== '30d')
+      var fallbackBadge = (!isSwitchingRange && an && an.data && an.data.source === 'activity-fallback' && curRange !== '30d')
         ? '<span class="fallback-badge" data-tip="' + esc(L.fallbackTip || '') + '">' + esc(L.fallbackBadge || 'fallback') + '</span>'
         : '';
 
@@ -1868,6 +1888,8 @@
             '<span>' + esc(L.mgmtCalloutNoKey) + '</span>' +
             '<button class="mini-btn" id="jumpAddMgmtKey">' + L.addMgmtKey + '</button>' +
           '</div>';
+      } else if (isSwitchingRange) {
+        tier2Body = '<div class="stat-hint">' + esc(L.loading) + '</div>';
       } else if (an && an.status === 'unauthorized') {
         tier2Body = '' +
           '<div class="stat-callout warn">' +
@@ -1992,12 +2014,17 @@
             '</div>'
           : '';
 
+        var isDayGran = (d.granularity === 'day') || curRange === '7d' || curRange === '30d';
+        var actTitle = isDayGran ? L.statsActiveDays : (L.statsActive || L.statsActiveDays);
+        var actTip = isDayGran ? L.tipActiveDays : (L.tipActiveSub || L.tipActiveDays);
+        var actDenom = (L.activeIntervalMap && L.activeIntervalMap[curRange]) || '30d';
+
         tier2Body = '' +
           rateNote +
           '<div class="stat-grid2">' +
             '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + fmt(L.statsRequests, { r: rLabel }) + '</span><i class="info" data-tip="' + esc(L.tipRequests30d) + '">i</i></div><div class="stat-val tnum">' + fmtCompact(d.totalRequests) + '</div><div class="stat-sub">' + esc(reqSub) + '</div></div>' +
             '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + fmt(L.statsTokens, { r: rLabel }) + '</span><i class="info" data-tip="' + esc(L.tipTokens30d) + '">i</i></div><div class="stat-val tnum">' + fmtCompact(d.totalTokens) + '</div><div class="stat-sub">' + esc(tokSub) + '</div></div>' +
-            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsActiveDays + '</span><i class="info" data-tip="' + esc(L.tipActiveDays) + '">i</i></div><div class="stat-val tnum">' + fmt(L.activeDaysTpl, { n: d.activeDays || 0 }) + '</div><div class="stat-sub">' + esc(actSub) + '</div></div>' +
+            '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + actTitle + '</span><i class="info" data-tip="' + esc(actTip) + '">i</i></div><div class="stat-val tnum">' + fmt(L.activeDaysTpl, { n: d.activeDays || 0, d: actDenom }) + '</div><div class="stat-sub">' + esc(actSub) + '</div></div>' +
             '<div class="stat-tile"><div class="stat-lbl"><span class="stat-lbl-txt">' + L.statsBalance + '</span><i class="info" data-tip="' + esc(L.tipBalance) + '">i</i></div><div class="stat-val tnum">' + balVal + '</div><div class="stat-sub">' + esc(balSub) + '</div></div>' +
           '</div>' +
           tokStrip +
@@ -2828,13 +2855,17 @@
           if (r === '30m' || r === '1h' || r === '6h' || r === '24h' || r === '48h' || r === '7d' || r === '30d') {
             analyticsRange = r;
             lsSet('quotaPanel.analyticsRange', r);
+            var seq = ++analyticsReqSeq;
             analyticsLoading = true;
             render();
             try {
-              analyticsState = await req('quota.getAnalytics', { range: r });
+              var nextAn = await req('quota.getAnalytics', { range: r });
+              if (seq === analyticsReqSeq) analyticsState = nextAn;
             } catch (e) { /* ignore */ }
-            analyticsLoading = false;
-            render();
+            if (seq === analyticsReqSeq) {
+              analyticsLoading = false;
+              render();
+            }
           }
         };
       });
